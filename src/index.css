@@ -1,0 +1,631 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..900;1,9..144,400..900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root,
+:root[data-theme="forest"],
+:root[data-theme="slate"] {
+  --theme-primary: #1B5E43;
+  --theme-primary-hover: #144833;
+  --theme-primary-light: #2D7A5B;
+  --theme-secondary: #EDF1E9;
+  --theme-accent: #0F766E;
+  --theme-border: #DCE3D5;
+  --theme-bg-main: #F4F6F0;
+  --theme-bg-card: #FFFFFF;
+  --theme-text-primary: #12211A;
+  --theme-text-secondary: #4C6156;
+}
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-bengali: "Hind Siliguri", "SolaimanLipi", "Kalpurush", "Siyam Rupali", "Vrinda", sans-serif;
+
+  --color-primary: var(--theme-primary);
+  --color-primary-hover: var(--theme-primary-hover);
+  --color-primary-light: var(--theme-primary-light);
+  --color-secondary: var(--theme-secondary);
+  --color-accent: var(--theme-accent);
+  --color-success: #0D9488;
+  --color-danger: #E11D48;
+  --color-warning: #D97706;
+  --color-bg-main: var(--theme-bg-main);
+  --color-bg-card: var(--theme-bg-card);
+  --color-text-primary: var(--theme-text-primary);
+  --color-text-secondary: var(--theme-text-secondary);
+  --color-border: var(--theme-border);
+}
+
+/* Custom Levitating Buttons */
+.btn-pill {
+  border-radius: 9999px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease, border-color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.btn-pill:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px -4px rgba(18, 33, 26, 0.14);
+}
+
+.btn-pill:active:not(:disabled) {
+  transform: translateY(0px);
+  box-shadow: 0 3px 8px -2px rgba(18, 33, 26, 0.1);
+}
+
+/* Levitating Card hover */
+.card-levitate {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.card-levitate:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -6px rgba(27, 94, 67, 0.11);
+}
+
+/* Staggered Animations */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Pulse effects */
+@keyframes pulseGreen {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(27, 94, 67, 0.4); }
+  70% { transform: scale(1.02); box-shadow: 0 0 0 10px rgba(27, 94, 67, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(27, 94, 67, 0); }
+}
+
+.correct-pulse {
+  animation: pulseGreen 0.5s ease;
+}
+
+@keyframes shakeRed {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+.wrong-shake {
+  animation: shakeRed 0.4s ease;
+}
+
+/* 3D Flashcard Flip */
+.flashcard-perspective {
+  perspective: 1000px;
+}
+
+.flashcard-inner {
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-style: preserve-3d;
+}
+
+.flashcard-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-front, .flashcard-back {
+  backface-visibility: hidden;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.flashcard-back {
+  transform: rotateY(180deg);
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #C6D1BF;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9DAF95;
+}
+
+/* Main layouts and font settings */
+html {
+  max-width: 100%;
+  overflow-x: clip;
+  overflow-y: scroll;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-bg-main);
+  color: var(--color-text-primary);
+  min-height: 100dvh;
+}
+
+::selection {
+  background-color: rgba(27, 94, 67, 0.16);
+  color: #12211A;
+}
+
+.bengali-text {
+  font-family: var(--font-bengali);
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  @page study-heatmap {
+    size: A4 portrait;
+    margin: 6mm;
+  }
+
+  html,
+  body {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+  }
+
+  /* Neutralize animations and transforms that cause clipped or invisible print output */
+  .animate-fade-up,
+  .card-levitate,
+  .btn-pill {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+    box-shadow: none !important;
+  }
+
+  #print-area {
+    position: relative;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  #study-progress-print-report {
+    page: study-heatmap;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  #study-progress-print-report thead {
+    display: table-header-group;
+  }
+
+  #study-progress-print-report th,
+  #study-progress-print-report td {
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+
+  /* High-contrast crisp light surfaces & colors for PYQ & Vocabulary Exam Report PDFs */
+  #pyq-print-report,
+  #vocab-print-report {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  #pyq-print-report .print-card,
+  #vocab-print-report .print-card {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+
+  #pyq-print-report .print-muted-box,
+  #vocab-print-report .print-muted-box {
+    background-color: #f8fafc !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  #pyq-print-report .print-correct-box,
+  #vocab-print-report .print-correct-box {
+    background-color: #ecfdf5 !important;
+    color: #065f46 !important;
+    border-color: #10b981 !important;
+  }
+
+  #pyq-print-report .print-wrong-box,
+  #vocab-print-report .print-wrong-box {
+    background-color: #fff1f2 !important;
+    color: #9f1239 !important;
+    border-color: #f43f5e !important;
+  }
+
+  #pyq-print-report .print-info-box,
+  #vocab-print-report .print-info-box {
+    background-color: #eef2ff !important;
+    color: #312e81 !important;
+    border-color: #a5b4fc !important;
+  }
+
+  #pyq-print-report .print-explanation-box,
+  #vocab-print-report .print-explanation-box {
+    background-color: #fffbeb !important;
+    color: #78350f !important;
+    border-color: #fcd34d !important;
+  }
+
+  #pyq-print-report .print-pill-correct,
+  #vocab-print-report .print-pill-correct {
+    background-color: #d1fae5 !important;
+    color: #065f46 !important;
+  }
+
+  #pyq-print-report .print-pill-wrong,
+  #vocab-print-report .print-pill-wrong {
+    background-color: #ffe4e6 !important;
+    color: #9f1239 !important;
+  }
+
+  #pyq-print-report .print-pill-neutral,
+  #vocab-print-report .print-pill-neutral {
+    background-color: #f1f5f9 !important;
+    color: #334155 !important;
+  }
+
+  #pyq-print-report h1,
+  #pyq-print-report h2,
+  #pyq-print-report h3,
+  #pyq-print-report h4,
+  #pyq-print-report strong,
+  #vocab-print-report h1,
+  #vocab-print-report h2,
+  #vocab-print-report h3,
+  #vocab-print-report h4,
+  #vocab-print-report strong {
+    color: #0f172a !important;
+  }
+
+  #pyq-print-report .print-subtext,
+  #vocab-print-report .print-subtext {
+    color: #475569 !important;
+  }
+
+  /* Force print backgrounds */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Prevent page breaks inside rows and sections */
+  .print-page-break-before {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .print-avoid-break {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
+
+/* ----------------------------------------------------
+   DARK UI OVERRIDES (Midnight Evergreen 3-Tier Theme)
+   ---------------------------------------------------- */
+@media screen {
+html.dark {
+  --theme-primary: #277E58;
+  --theme-primary-hover: #1F6848;
+  --theme-primary-light: #36996E;
+  --theme-secondary: #192721;
+  --theme-accent: #14B8A6;
+  --theme-border: #25372F;
+  --theme-bg-main: #0B1310;
+  --theme-bg-card: #131E19;
+  --theme-text-primary: #ECF3EE;
+  --theme-text-secondary: #95AA9E;
+  --color-bg-main: #0B1310;
+  --color-bg-card: #131E19;
+  --color-text-primary: #ECF3EE;
+  --color-text-secondary: #95AA9E;
+  --color-border: #25372F;
+}
+
+html.dark body {
+  background-color: #0B1310 !important;
+  color: #ECF3EE !important;
+}
+
+html.dark ::selection {
+  background-color: rgba(52, 211, 153, 0.22);
+  color: #ECF3EE;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #283C33;
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3A5649;
+}
+
+/* Card, Tile, Header, and Sidebar Surfaces (Tier 2: #131E19) */
+html.dark .bg-white,
+html.dark header,
+html.dark aside,
+html.dark .bg-bg-card,
+html.dark .card-levitate,
+html.dark section.bg-white,
+html.dark div.bg-white {
+  background-color: #131E19 !important;
+  color: #ECF3EE !important;
+}
+
+/* Primary Buttons & Hero Banners in Dark Mode */
+html.dark .bg-primary {
+  background-color: #277E58 !important;
+  border-color: #34966B !important;
+  color: #ffffff !important;
+}
+
+html.dark .bg-primary:hover {
+  background-color: #1F6848 !important;
+}
+
+html.dark .bg-\[\#515e71\],
+html.dark section.bg-primary {
+  background-color: #15261F !important;
+  border-color: #25372F !important;
+}
+
+/* Sub-tiles, Nested Item Rows, Toolbars, and Filters (Tier 3: #192721) */
+html.dark .bg-slate-50,
+html.dark .bg-slate-100,
+html.dark [class*="bg-slate-50"],
+html.dark [class*="bg-slate-100"] {
+  background-color: #192721 !important;
+  color: #ECF3EE !important;
+}
+
+/* Progress bar background tracks */
+html.dark .bg-slate-200,
+html.dark [class*="bg-slate-200"],
+html.dark [class*="bg-slate-300"] {
+  background-color: #24352E !important;
+}
+
+/* Borders across all cards, tiles, and dividers */
+html.dark .border,
+html.dark .border-t,
+html.dark .border-b,
+html.dark .border-l,
+html.dark .border-r,
+html.dark .border-border,
+html.dark [class*="border-slate-"],
+html.dark [class*="border-border"] {
+  border-color: #25372F !important;
+}
+
+/* Text Hierarchy */
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700,
+html.dark .text-text-primary,
+html.dark .text-gray-900,
+html.dark .text-gray-800 {
+  color: #ECF3EE !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500,
+html.dark .text-text-secondary,
+html.dark .text-gray-600,
+html.dark .text-gray-500 {
+  color: #95AA9E !important;
+}
+
+html.dark .text-slate-400,
+html.dark .text-gray-400 {
+  color: #6B8275 !important;
+}
+
+/* Accent Badges and Category Chips in Dark Mode */
+html.dark .bg-teal-50,
+html.dark [class*="bg-teal-50"],
+html.dark [class*="bg-teal-100"] {
+  background-color: rgba(13, 148, 136, 0.16) !important;
+  border-color: rgba(20, 184, 166, 0.32) !important;
+  color: #5EEAD4 !important;
+}
+
+html.dark .bg-amber-50,
+html.dark [class*="bg-amber-50"],
+html.dark [class*="bg-amber-100"] {
+  background-color: rgba(217, 119, 6, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.32) !important;
+  color: #FCD34D !important;
+}
+
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .text-amber-700 {
+  color: #FBBF24 !important;
+}
+
+html.dark .bg-indigo-50,
+html.dark [class*="bg-indigo-50"],
+html.dark [class*="bg-indigo-100"] {
+  background-color: rgba(45, 122, 91, 0.2) !important;
+  border-color: rgba(54, 153, 110, 0.38) !important;
+  color: #6EE7B7 !important;
+}
+
+html.dark .text-indigo-700,
+html.dark .text-indigo-800 {
+  color: #6EE7B7 !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark [class*="bg-emerald-50"],
+html.dark [class*="bg-emerald-100"] {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(16, 185, 129, 0.34) !important;
+  color: #6EE7B7 !important;
+}
+
+html.dark .bg-rose-50,
+html.dark [class*="bg-rose-50"],
+html.dark [class*="bg-rose-100"] {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+  border-color: rgba(244, 63, 94, 0.32) !important;
+  color: #FDA4AF !important;
+}
+
+html.dark .text-rose-600 {
+  color: #FDA4AF !important;
+}
+
+html.dark .bg-blue-50,
+html.dark [class*="bg-blue-50"],
+html.dark [class*="bg-blue-100"] {
+  background-color: rgba(15, 118, 110, 0.18) !important;
+  border-color: rgba(20, 184, 166, 0.34) !important;
+  color: #5EEAD4 !important;
+}
+
+/* Tables, headers, and cells */
+html.dark th {
+  background-color: #192721 !important;
+  color: #ECF3EE !important;
+  border-color: #25372F !important;
+}
+
+html.dark td {
+  background-color: #131E19 !important;
+  border-color: #25372F !important;
+  color: #ECF3EE !important;
+}
+
+/* Form Inputs and Textareas */
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #192721 !important;
+  color: #ECF3EE !important;
+  border-color: #25372F !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #6B8275 !important;
+}
+
+/* Hover and active states */
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark [class*="hover:bg-slate-50"]:hover,
+html.dark [class*="hover:bg-slate-100"]:hover {
+  background-color: #20322A !important;
+}
+
+/* Modal and overlay */
+html.dark .fixed.inset-0 {
+  background-color: rgba(5, 10, 8, 0.78) !important;
+}
+
+/* Buttons and accents */
+html.dark .btn-pill.bg-slate-50,
+html.dark .btn-pill.bg-slate-100,
+html.dark .btn-pill.bg-slate-200 {
+  background-color: #192721 !important;
+  color: #ECF3EE !important;
+  border-color: #25372F !important;
+}
+
+html.dark .btn-pill.bg-slate-50:hover,
+html.dark .btn-pill.bg-slate-100:hover,
+html.dark .btn-pill.bg-slate-200:hover {
+  background-color: #22352D !important;
+}
+
+/* Recharts chart tooltips in dark mode */
+html.dark .recharts-default-tooltip {
+  background-color: #131E19 !important;
+  border-color: #25372F !important;
+  color: #ECF3EE !important;
+}
+
+/* Syllabus Exam Tiles - Dark Mode High Contrast Styling */
+html.dark .exam-selector-card {
+  background-color: #131E19 !important;
+  border-color: #25372F !important;
+  color: #ECF3EE !important;
+}
+
+html.dark .exam-selector-card:hover {
+  background-color: #192721 !important;
+  border-color: #365045 !important;
+}
+
+html.dark .exam-selector-card.exam-selector-active {
+  background-color: #183026 !important;
+  border-color: #34D399 !important;
+  outline: 2px solid #34D399 !important;
+  box-shadow: 0 0 0 1px #34D399, 0 8px 24px -4px rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark .exam-selector-badge-active {
+  background-color: #277E58 !important;
+  color: #ffffff !important;
+}
+
+html.dark .exam-selector-badge-inactive {
+  background-color: #1E2E27 !important;
+  color: #B4C7BC !important;
+}
+}
+
+
+
+

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="forestGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1B5E43" />
+      <stop offset="100%" stop-color="#0F4430" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#forestGrad)" />
+  <g fill="none" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 172 L134 134 C122 130 112 139 112 152 L112 346 C112 356 119 365 129 368 L256 406 L383 368 C393 365 400 356 400 346 L400 152 C400 139 390 130 378 134 Z" fill="#FFFFFF" fill-opacity="0.1" />
+    <line x1="256" y1="172" x2="256" y2="406" />
+    <path d="M148 192 L222 214" />
+    <path d="M148 242 L222 264" />
+    <path d="M148 292 L222 314" />
+    <path d="M364 192 L290 214" />
+    <path d="M364 242 L290 264" />
+    <path d="M364 292 L290 314" />
+  </g>
+</svg>
