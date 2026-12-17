@@ -1,0 +1,8 @@
+{
+  "name": "Ultimate Job Prep",
+  "description": "Comprehensive job preparation and vocabulary mastery web application with 6-subject study progress tracking, exam analytics, flashcards, and mistake bank.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
