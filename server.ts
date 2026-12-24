@@ -171,7 +171,18 @@ app.post('/api/exam/generate', (req, res) => {
     return res.status(400).json({ error: 'Missing topic configuration.' });
   }
 
+  const shuffleArray = <T,>(items: T[]): T[] => {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  };
+
   const questions: any[] = [];
+  const seenEntryKeys = new Set<string>();
+  const seenQuestionTexts = new Set<string>();
 
   for (const [routeType, count] of Object.entries(config)) {
     const tableName = ROUTE_TABLE_MAP[routeType];
@@ -184,14 +195,17 @@ app.post('/api/exam/generate', (req, res) => {
       continue;
     }
 
-    // Shuffle entries to pick random questions
-    const shuffled = [...allEntries].sort(() => 0.5 - Math.random());
-    const selected = shuffled.slice(0, qCount);
+    // Shuffle entries with unbiased Fisher-Yates and pick unique questions
+    const shuffled = shuffleArray(allEntries);
+    let addedForTopic = 0;
 
-    for (const entry of selected) {
+    for (const entry of shuffled) {
+      if (addedForTopic >= qCount) break;
+      const entryKey = `${tableName}:${entry.id}`;
+      if (seenEntryKeys.has(entryKey)) continue;
+
       let questionText = '';
       let correctAnswer = '';
-      let questionCategory = routeType;
       let wrongAnswers: string[] = [];
       const pool = allEntries.filter(e => e.id !== entry.id);
 
@@ -263,7 +277,6 @@ app.post('/api/exam/generate', (req, res) => {
             break;
           case 'samartha_shabd':
             questionText = `নিচের কোনটি '${entry.root_word}' এর সমার্থক শব্দ?`;
-            // Correct answer is first synonym or random synonym
             correctAnswer = entry.synonyms && entry.synonyms[0] ? entry.synonyms[0] : '';
             break;
           case 'biporit_shabd':
@@ -286,7 +299,6 @@ app.post('/api/exam/generate', (req, res) => {
 
         if (correctAnswer) {
           if (tableName === 'samartha_shabd') {
-            // Collect synonyms from other entries that aren't the correct synonym
             wrongAnswers = pool
               .map(e => e.synonyms && e.synonyms[0] ? e.synonyms[0] : '')
               .filter(val => val && val !== correctAnswer);
@@ -308,20 +320,34 @@ app.post('/api/exam/generate', (req, res) => {
         }
       }
 
-      // Deduplicate wrong options
-      wrongAnswers = Array.from(new Set(wrongAnswers));
-
-      // Fallbacks if not enough wrong answers
-      while (wrongAnswers.length < 3) {
-        wrongAnswers.push(`Option ${wrongAnswers.length + 1} fallback`);
+      const qKey = questionText.trim().toLowerCase();
+      if (!questionText.trim() || !correctAnswer || seenQuestionTexts.has(qKey)) {
+        continue;
       }
 
-      // Select exactly 3 wrong options randomly
-      const selectedWrongs = wrongAnswers.sort(() => 0.5 - Math.random()).slice(0, 3);
+      // Deduplicate wrong options case-insensitively
+      const seenOptKeys = new Set<string>([String(correctAnswer).trim().toLowerCase()]);
+      const uniqueWrongAnswers: string[] = [];
+      for (const w of wrongAnswers) {
+        const trimmed = String(w || '').trim();
+        const lower = trimmed.toLowerCase();
+        if (trimmed && !seenOptKeys.has(lower)) {
+          seenOptKeys.add(lower);
+          uniqueWrongAnswers.push(trimmed);
+        }
+      }
 
-      // Shuffle options (A, B, C, D)
-      const options = [correctAnswer, ...selectedWrongs].sort(() => 0.5 - Math.random());
+      // Fallbacks if not enough wrong answers
+      while (uniqueWrongAnswers.length < 3) {
+        uniqueWrongAnswers.push(`Option ${uniqueWrongAnswers.length + 1} fallback`);
+      }
 
+      // Select exactly 3 wrong options randomly and shuffle options (A, B, C, D)
+      const selectedWrongs = shuffleArray(uniqueWrongAnswers).slice(0, 3);
+      const options = shuffleArray([correctAnswer, ...selectedWrongs]);
+
+      seenEntryKeys.add(entryKey);
+      seenQuestionTexts.add(qKey);
       questions.push({
         entry_id: entry.id,
         entry_table: tableName,
@@ -330,11 +356,12 @@ app.post('/api/exam/generate', (req, res) => {
         options,
         correct_answer: correctAnswer
       });
+      addedForTopic++;
     }
   }
 
   // Shuffle final questions list so topics are mixed
-  res.json({ questions: questions.sort(() => 0.5 - Math.random()) });
+  res.json({ questions: shuffleArray(questions) });
 });
 
 // EXAM SUBMIT
