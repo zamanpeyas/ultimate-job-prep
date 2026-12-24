@@ -21,7 +21,8 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import api from '../api';
-import { ExamHistory } from '../types';
+import { ExamHistory, VocabTopicMeta } from '../types';
+import { VOCAB_TOPICS_UPDATED_EVENT } from '../data/defaultSeedData';
 import ProgressAnalytics from './ProgressAnalytics';
 import MistakeBank from './MistakeBank';
 import TopicBreakdownChart, { TopicStatItem } from '../components/TopicBreakdownChart';
@@ -72,27 +73,19 @@ export default function ExamSession({
   // Result States
   const [submittedResult, setSubmittedResult] = useState<ExamHistory | null>(null);
 
-  const sectionsConfig: { id: string; label: string; isBangla: boolean; isMistakeBank?: boolean }[] = [
-    { id: 'mistake-bank', label: 'Mistake Bank (Saved Wrong Answers)', isBangla: false, isMistakeBank: true },
-    { id: 'root-words', label: 'English: Root Words', isBangla: false },
-    { id: 'general-words', label: 'English: General Words', isBangla: false },
-    { id: 'word-smart-1', label: 'English: Word Smart 1', isBangla: false },
-    { id: 'word-smart-2', label: 'English: Word Smart 2', isBangla: false },
-    { id: 'one-word-sub', label: 'English: One Word Sub', isBangla: false },
-    { id: 'phrases-idioms', label: 'English: Phrases & Idioms', isBangla: false },
-    { id: 'numbers', label: 'English: Number (Singular/Plural)', isBangla: false },
-    { id: 'gender', label: 'English: Gender (Masc/Fem)', isBangla: false },
-    { id: 'bank-vocab', label: 'English: Bank Vocab', isBangla: false },
-    { id: 'news-vocab', label: 'English: News Vocab', isBangla: false },
-    { id: 'bakko-sankochan', label: 'বাংলা: বাক্য সংকোচন', isBangla: true },
-    { id: 'bagdhara', label: 'বাংলা: বাগধারা', isBangla: true },
-    { id: 'samartha-shabd', label: 'বাংলা: সমার্থক শব্দ', isBangla: true },
-    { id: 'biporit-shabd', label: 'বাংলা: বিপরীত শব্দ', isBangla: true },
-    { id: 'poribhasha', label: 'বাংলা: পারিভাষিক শব্দ', isBangla: true },
-    { id: 'shobdartha', label: 'বাংলা: শব্দার্থ', isBangla: true },
-    { id: 'shobdjor', label: 'বাংলা: শব্দজোড়', isBangla: true },
-    { id: 'probad-probochon', label: 'বাংলা: প্রবাদ-প্রবচন', isBangla: true }
-  ];
+  const [vocabTopics, setVocabTopics] = useState<VocabTopicMeta[]>([]);
+
+  const sectionsConfig: { id: string; label: string; isBangla: boolean; isMistakeBank?: boolean }[] = useMemo(
+    () => [
+      { id: 'mistake-bank', label: 'Mistake Bank (Saved Wrong Answers)', isBangla: false, isMistakeBank: true },
+      ...vocabTopics.map(t => ({
+        id: t.id,
+        label: t.isBangla ? `বাংলা: ${t.label}` : `English: ${t.label}`,
+        isBangla: t.isBangla
+      }))
+    ],
+    [vocabTopics]
+  );
 
   // Sync tab when navigated via prop
   useEffect(() => {
@@ -103,10 +96,13 @@ export default function ExamSession({
   // Fetch counts for vocabulary sections + Mistake Bank
   const fetchMetadata = async (preserveSelection = false) => {
     try {
-      const [overview, mistakesList] = await Promise.all([
+      const [topicList, overview, mistakesList] = await Promise.all([
+        api.getVocabTopics(),
         api.getSectionsOverview(),
         api.getMistakes()
       ]);
+
+      setVocabTopics(topicList);
 
       const counts: Record<string, number> = {
         'mistake-bank': mistakesList.length
@@ -145,7 +141,7 @@ export default function ExamSession({
           const next = { ...prev };
           for (const key of Object.keys(counts)) {
             const avail = counts[key] || 0;
-            const maxAllowed = key === 'mistake-bank' ? avail : Math.min(avail, 20);
+            const maxAllowed = avail;
             if (avail === 0) {
               next[key] = 0;
             } else if (!next[key] || next[key] > maxAllowed) {
@@ -162,6 +158,9 @@ export default function ExamSession({
 
   useEffect(() => {
     fetchMetadata(false);
+    const handler = () => fetchMetadata(true);
+    window.addEventListener(VOCAB_TOPICS_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(VOCAB_TOPICS_UPDATED_EVENT, handler);
   }, []);
 
   // Keep Mistake Bank & topic counts fresh when switching back to Take Exam setup
@@ -191,6 +190,32 @@ export default function ExamSession({
     setSelectedTopics(prev => ({ ...prev, [id]: toggled }));
     if (toggled && (topicQuestions[id] || 0) === 0) {
       setTopicQuestions(prev => ({ ...prev, [id]: Math.min(avail, 10) }));
+    }
+  };
+
+  const handleToggleAllTopics = (mode: 'all' | 'none') => {
+    const nextSelected: Record<string, boolean> = {};
+    const nextCounts: Record<string, number> = { ...topicQuestions };
+
+    for (const sec of sectionsConfig) {
+      const minRequired = sec.isMistakeBank ? 1 : 4;
+      const avail = availableCounts[sec.id] || 0;
+      const canSelect = avail >= minRequired;
+      if (mode === 'all' && canSelect) {
+        nextSelected[sec.id] = true;
+        if (!nextCounts[sec.id] || nextCounts[sec.id] <= 0) {
+          nextCounts[sec.id] = Math.min(avail, 10);
+        } else if (nextCounts[sec.id] > avail) {
+          nextCounts[sec.id] = avail;
+        }
+      } else {
+        nextSelected[sec.id] = false;
+      }
+    }
+
+    setSelectedTopics(nextSelected);
+    if (mode === 'all') {
+      setTopicQuestions(nextCounts);
     }
   };
 
@@ -386,6 +411,9 @@ export default function ExamSession({
   };
 
   const getVocabTopicLabel = (sectionId: string) => {
+    if (sectionId === 'mistake-bank') return 'Mistake Bank';
+    const customMatch = vocabTopics.find(t => t.id === sectionId);
+    if (customMatch?.isCustom) return customMatch.label;
     const labelMap: Record<string, string> = {
       'mistake-bank': 'Mistake Bank',
       'root-words': 'Root Words',
@@ -570,7 +598,26 @@ export default function ExamSession({
 
           {/* Topics & Sliders Grid */}
           <div className="space-y-1.5">
-            <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-text-secondary">Select Exam Topics</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-text-secondary">Select Exam Topics</h3>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleToggleAllTopics('all')}
+                  className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                >
+                  Select All
+                </button>
+                <span className="text-slate-300">|</span>
+                <button
+                  type="button"
+                  onClick={() => handleToggleAllTopics('none')}
+                  className="text-[10px] font-bold text-text-secondary hover:underline cursor-pointer"
+                >
+                  Clear All
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-72 overflow-y-auto bg-slate-50 border border-slate-100 p-2 rounded-xl">
               {sectionsConfig.map((sec) => {
                 const isMistakeBank = !!sec.isMistakeBank;
@@ -578,7 +625,7 @@ export default function ExamSession({
                 const count = availableCounts[sec.id] || 0;
                 const canSelect = count >= minRequired;
                 const selected = !!selectedTopics[sec.id];
-                const sliderMax = isMistakeBank ? Math.max(1, count) : Math.min(count, 20);
+                const sliderMax = Math.max(1, count);
                 const currentSliderVal = Math.min(
                   Math.max(topicQuestions[sec.id] || 0, selected && canSelect ? 1 : 0),
                   sliderMax
@@ -656,14 +703,18 @@ export default function ExamSession({
                           onChange={(e) => handleSliderChange(sec.id, parseInt(e.target.value, 10))}
                           className={`flex-1 min-w-[90px] h-1 bg-slate-200 rounded cursor-pointer ${isMistakeBank ? 'accent-rose-600' : 'accent-primary'}`}
                         />
-                        {isMistakeBank && count > 1 && (
+                        {count > 1 && (
                           <button
                             type="button"
                             onClick={() => handleSliderChange(sec.id, count)}
                             className={`text-[9.5px] font-bold px-2 py-0.2 rounded-full border transition-all cursor-pointer shrink-0 ${
                               currentSliderVal === count
-                                ? 'bg-rose-600 text-white border-rose-600'
-                                : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                ? isMistakeBank
+                                  ? 'bg-rose-600 text-white border-rose-600'
+                                  : 'bg-primary text-white border-primary'
+                                : isMistakeBank
+                                ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                : 'bg-white text-primary border-primary/25 hover:bg-primary/10'
                             }`}
                           >
                             All ({count})
@@ -698,13 +749,13 @@ export default function ExamSession({
               <input
                 type="range"
                 min="5"
-                max="60"
+                max="180"
                 step="5"
                 value={duration}
                 onChange={(e) => setDuration(parseInt(e.target.value))}
                 className="flex-1 min-w-0 accent-primary h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer"
               />
-              <span className="text-[10px] font-mono font-bold text-text-secondary shrink-0">60 Min</span>
+              <span className="text-[10px] font-mono font-bold text-text-secondary shrink-0">180 Min</span>
             </div>
           </div>
 

@@ -340,7 +340,7 @@ export default function App() {
         />
 
         {/* Floating Bottom-Right Toast Notification stack */}
-        <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:bottom-6 sm:right-6 z-50 flex flex-col items-end gap-2.5 sm:max-w-sm pointer-events-none print:hidden">
+        <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:bottom-6 sm:right-6 z-[110] flex flex-col items-end gap-2.5 sm:max-w-sm pointer-events-none print:hidden">
           {toasts.map((toast) => {
             let toastBg = 'bg-white border-slate-200/50 text-slate-900';
             let icon = <Sparkles className="w-4 h-4 text-primary shrink-0" />;

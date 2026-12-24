@@ -809,6 +809,7 @@ export function SyllabusPage({ onBack, showToast }: SyllabusPageProps) {
   };
 
   return (
+    <>
     <div className="flex-1 p-3 sm:p-4 space-y-3 max-w-6xl mx-auto w-full min-w-0 animate-fade-up">
       {/* Minimal Top Header */}
       <div className="bg-white dark:bg-[#202022] rounded-xl border border-border dark:border-slate-800 px-3 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors">
@@ -987,10 +988,11 @@ export function SyllabusPage({ onBack, showToast }: SyllabusPageProps) {
           {renderPartDropdown('written')}
         </div>
       )}
+    </div>
 
       {/* ==================== EXAM MODAL ==================== */}
       {showExamModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
+        <div className="fixed inset-0 z-[60] bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
           <div className="bg-white dark:bg-[#202022] rounded-2xl sm:rounded-3xl w-full max-w-lg p-4 sm:p-6 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90dvh] overflow-y-auto animate-fade-up">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4 gap-2">
               <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
@@ -1158,7 +1160,7 @@ export function SyllabusPage({ onBack, showToast }: SyllabusPageProps) {
 
       {/* ==================== SUBJECT MODAL ==================== */}
       {showSubjectModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
+        <div className="fixed inset-0 z-[60] bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
           <div className="bg-white dark:bg-[#202022] rounded-2xl sm:rounded-3xl w-full max-w-md p-4 sm:p-6 max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-100 dark:border-slate-800 animate-fade-up">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1238,7 +1240,7 @@ export function SyllabusPage({ onBack, showToast }: SyllabusPageProps) {
 
       {/* ==================== TOPIC MODAL ==================== */}
       {showTopicModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
+        <div className="fixed inset-0 z-[60] bg-black/60 dark:bg-black/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
           <div className="bg-white dark:bg-[#202022] rounded-2xl sm:rounded-3xl w-full max-w-lg p-4 sm:p-6 max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-100 dark:border-slate-800 animate-fade-up">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 mb-4">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1351,7 +1353,7 @@ export function SyllabusPage({ onBack, showToast }: SyllabusPageProps) {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 

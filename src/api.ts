@@ -20,7 +20,9 @@ import {
   SyllabusTopicItem,
   CheckinStatus,
   DailyTargetsResponse,
-  DailyTarget
+  DailyTarget,
+  VocabTopicMeta,
+  CustomTopicLayout
 } from './types';
 import { localDbStorage } from './services/localDbStorage';
 
@@ -44,6 +46,24 @@ export const api = {
 
   deleteEntry(_section: 'english' | 'bangla', type: string, id: number): Promise<{ success: boolean; message: string }> {
     return localDbStorage.deleteEntry(type, id);
+  },
+
+  // Dynamic Vocab Topics
+  getVocabTopics(): Promise<VocabTopicMeta[]> {
+    return localDbStorage.getVocabTopics();
+  },
+
+  addCustomVocabTopic(payload: {
+    label: string;
+    isBangla: boolean;
+    layout?: CustomTopicLayout;
+    subtitle?: string;
+  }): Promise<VocabTopicMeta> {
+    return localDbStorage.addCustomVocabTopic(payload);
+  },
+
+  deleteVocabTopic(topicId: string): Promise<{ success: boolean; message: string }> {
+    return localDbStorage.deleteVocabTopic(topicId);
   },
 
   // Overview and Activities

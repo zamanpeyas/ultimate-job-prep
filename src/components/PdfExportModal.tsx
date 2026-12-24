@@ -229,6 +229,16 @@ export default function PdfExportModal({ isOpen, onClose, exportingData }: PdfEx
                       <span>8. News Vocab</span>
                       <span className="font-mono text-slate-500">{exportingData.news_vocab?.length || 0} words</span>
                     </div>
+                    {(exportingData.custom_vocab_topics || [])
+                      .filter((t: any) => !t.isBangla)
+                      .map((t: any, idx: number) => (
+                        <div key={t.id} className="flex justify-between items-center">
+                          <span>{9 + idx}. {t.label}</span>
+                          <span className="font-mono text-slate-500">
+                            {exportingData.custom_vocab_entries?.[t.id]?.length || 0} terms
+                          </span>
+                        </div>
+                      ))}
                   </div>
                 </div>
 
@@ -270,6 +280,16 @@ export default function PdfExportModal({ isOpen, onClose, exportingData }: PdfEx
                       <span>৮. প্রবাদ-প্রবচন</span>
                       <span className="font-mono text-slate-500">{exportingData.probad_probochon?.length || 0} entries</span>
                     </div>
+                    {(exportingData.custom_vocab_topics || [])
+                      .filter((t: any) => t.isBangla)
+                      .map((t: any, idx: number) => (
+                        <div key={t.id} className="flex justify-between items-center">
+                          <span>{9 + idx}. {t.label}</span>
+                          <span className="font-mono text-slate-500">
+                            {exportingData.custom_vocab_entries?.[t.id]?.length || 0} entries
+                          </span>
+                        </div>
+                      ))}
                   </div>
                 </div>
               </div>
@@ -1000,6 +1020,70 @@ export default function PdfExportModal({ isOpen, onClose, exportingData }: PdfEx
               <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
             )}
           </div>
+
+          {/* Custom User Vocabulary Topics */}
+          {(exportingData.custom_vocab_topics || []).map((topic: any) => {
+            const entries = exportingData.custom_vocab_entries?.[topic.id] || [];
+            const isWord = topic.layout === 'word';
+            return (
+              <div key={topic.id} className="print-page-break-before p-4 md:p-8 space-y-6">
+                <div className="border-b border-slate-200 pb-2">
+                  <h2 className={`text-xl font-bold text-slate-900 ${topic.isBangla ? 'bengali-text' : ''}`}>
+                    {topic.label}
+                  </h2>
+                  <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                    {topic.isBangla ? 'Custom Bangla Topic' : 'Custom English Topic'} • Total: {entries.length}
+                  </p>
+                </div>
+                {entries.length > 0 ? (
+                  <div className="overflow-x-auto print:overflow-visible">
+                    <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
+                          <th className="p-2 border border-slate-200 w-12 text-center">#</th>
+                          <th className="p-2 border border-slate-200">Word</th>
+                          <th className="p-2 border border-slate-200">Meaning</th>
+                          {isWord && (
+                            <>
+                              <th className="p-2 border border-slate-200">Synonyms / Antonyms</th>
+                              <th className="p-2 border border-slate-200">Example</th>
+                            </>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {entries.map((item: any, idx: number) => (
+                          <tr key={idx} className="hover:bg-slate-50/50">
+                            <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
+                            <td className={`p-2 border border-slate-200 font-bold text-slate-950 ${topic.isBangla ? 'bengali-text' : ''}`}>
+                              {item.word}
+                            </td>
+                            <td className={`p-2 border border-slate-200 text-slate-800 ${topic.isBangla ? 'bengali-text' : ''}`}>
+                              {item.bangla_meaning || item.meaning || '—'}
+                            </td>
+                            {isWord && (
+                              <>
+                                <td className="p-2 border border-slate-200 text-slate-700">
+                                  {Array.isArray(item.synonyms) && item.synonyms.length > 0 ? `SYN: ${item.synonyms.join(', ')}` : ''}
+                                  {Array.isArray(item.antonyms) && item.antonyms.length > 0 ? ` ${item.synonyms?.length ? '| ' : ''}ANT: ${item.antonyms.join(', ')}` : ''}
+                                  {(!item.synonyms?.length && !item.antonyms?.length) ? '—' : ''}
+                                </td>
+                                <td className="p-2 border border-slate-200 text-slate-700 italic">
+                                  {item.example_sentence || '—'}
+                                </td>
+                              </>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
+                )}
+              </div>
+            );
+          })}
 
           {/* Progress Analytics section in PDF */}
           <div className="print-page-break-before p-4 md:p-8 space-y-8">

@@ -18,12 +18,16 @@ import {
   Database,
   AlertCircle,
   ScrollText,
-  FileCheck2
+  FileCheck2,
+  Plus
 } from 'lucide-react';
 import api from '../api';
 import { pyqStorage } from '../services/pyqStorage';
 import { backupTracker, BACKUP_META_EVENT } from '../services/backupTracker';
 import { downloadFullAppBackup } from '../services/backupActions';
+import { VOCAB_TOPICS_UPDATED_EVENT } from '../data/defaultSeedData';
+import { VocabTopicMeta } from '../types';
+import ManageVocabTopicModal from './ManageVocabTopicModal';
 import peyasPortrait from '../assets/images/peyas_portrait_new_1783015892651.jpg';
 
 interface SidebarProps {
@@ -51,7 +55,26 @@ export default function Sidebar({
 }: SidebarProps) {
   const [englishOpen, setEnglishOpen] = useState(true);
   const [banglaOpen, setBanglaOpen] = useState(true);
+  const [vocabTopics, setVocabTopics] = useState<VocabTopicMeta[]>([]);
+  const [showAddTopicModal, setShowAddTopicModal] = useState(false);
+  const [addTopicIsBangla, setAddTopicIsBangla] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const loadVocabTopics = async () => {
+    try {
+      const list = await api.getVocabTopics();
+      setVocabTopics(list);
+    } catch (err) {
+      console.error('Failed to load vocab topics:', err);
+    }
+  };
+
+  useEffect(() => {
+    loadVocabTopics();
+    const handler = () => loadVocabTopics();
+    window.addEventListener(VOCAB_TOPICS_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(VOCAB_TOPICS_UPDATED_EVENT, handler);
+  }, []);
 
   const [importingFile, setImportingFile] = useState<any | null>(null);
   const [importStats, setImportStats] = useState<{
@@ -135,6 +158,16 @@ export default function Sidebar({
 
         const data = json.data || {};
 
+        const customTopics: VocabTopicMeta[] = Array.isArray(data.custom_vocab_topics) ? data.custom_vocab_topics : [];
+        const customEntries: Record<string, any[]> =
+          data.custom_vocab_entries && typeof data.custom_vocab_entries === 'object' ? data.custom_vocab_entries : {};
+        const customEnglishCount = customTopics
+          .filter(t => !t.isBangla)
+          .reduce((sum, t) => sum + (Array.isArray(customEntries[t.id]) ? customEntries[t.id].length : 0), 0);
+        const customBanglaCount = customTopics
+          .filter(t => t.isBangla)
+          .reduce((sum, t) => sum + (Array.isArray(customEntries[t.id]) ? customEntries[t.id].length : 0), 0);
+
         const englishCount = (
           (data.root_words?.length || 0) +
           (data.general_words?.length || 0) +
@@ -145,7 +178,8 @@ export default function Sidebar({
           (data.one_word_substitution?.length || 0) +
           (data.phrases_idioms?.length || 0) +
           (data.numbers?.length || 0) +
-          (data.gender?.length || 0)
+          (data.gender?.length || 0) +
+          customEnglishCount
         );
 
         const banglaCount = (
@@ -156,7 +190,8 @@ export default function Sidebar({
           (data.poribhasha?.length || 0) +
           (data.shobdartha?.length || 0) +
           (data.shobdjor?.length || 0) +
-          (data.probad_probochon?.length || 0)
+          (data.probad_probochon?.length || 0) +
+          customBanglaCount
         );
 
         const examCount = data.exam_history?.length || 0;
@@ -270,29 +305,36 @@ export default function Sidebar({
     }
   };
 
-  const englishSections = [
-    { id: 'root-words', label: 'Root Words' },
-    { id: 'general-words', label: 'General Words' },
-    { id: 'word-smart-1', label: 'Word Smart 1' },
-    { id: 'word-smart-2', label: 'Word Smart 2' },
-    { id: 'one-word-sub', label: 'One Word Substitution' },
-    { id: 'phrases-idioms', label: 'Phrases & Idioms' },
-    { id: 'numbers', label: 'Number' },
-    { id: 'gender', label: 'Gender' },
-    { id: 'bank-vocab', label: 'Bank Vocab' },
-    { id: 'news-vocab', label: 'News Vocab' }
-  ];
+  const englishSections = vocabTopics.filter(t => !t.isBangla);
+  const banglaSections = vocabTopics.filter(t => t.isBangla);
 
-  const banglaSections = [
-    { id: 'bakko-sankochan', label: 'বাক্য সংকোচন' },
-    { id: 'bagdhara', label: 'বাগধারা' },
-    { id: 'samartha-shabd', label: 'সমার্থক শব্দ' },
-    { id: 'biporit-shabd', label: 'বিপরীত শব্দ' },
-    { id: 'poribhasha', label: 'পারিভাষিক শব্দ' },
-    { id: 'shobdartha', label: 'শব্দার্থ' },
-    { id: 'shobdjor', label: 'শব্দজোড়' },
-    { id: 'probad-probochon', label: 'প্রবাদ-প্রবচন' }
-  ];
+  const handleOpenAddTopic = (isBangla: boolean) => {
+    setAddTopicIsBangla(isBangla);
+    setShowAddTopicModal(true);
+  };
+
+  const handleDeleteTopic = async (e: React.MouseEvent, topic: VocabTopicMeta) => {
+    e.stopPropagation();
+    const confirmed = window.confirm(
+      topic.isBangla
+        ? `"${topic.label}" টপিকটি এবং এর সব শব্দ মুছে ফেলতে চান?`
+        : `Delete topic "${topic.label}" and all entries inside it?`
+    );
+    if (!confirmed) return;
+
+    try {
+      await api.deleteVocabTopic(topic.id);
+      showToast(
+        topic.isBangla ? `"${topic.label}" টপিকটি মুছে ফেলা হয়েছে।` : `Topic "${topic.label}" deleted.`,
+        'success'
+      );
+      if (currentView === `section-${topic.id}`) {
+        onNavigate('dashboard');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete topic.', 'error');
+    }
+  };
 
   const handleSectionClick = (sectionId: string) => {
     onNavigate(`section-${sectionId}`);
@@ -426,24 +468,44 @@ export default function Sidebar({
 
           {/* English Section Header */}
           <div className="space-y-1">
-            <button
-              onClick={() => setEnglishOpen(!englishOpen)}
-              className="w-full flex items-center justify-between px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-text-secondary hover:text-text-primary"
-            >
-              <span>English Vocab</span>
-              {englishOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-            </button>
+            <div className="flex items-center justify-between px-2 py-1">
+              <button
+                onClick={() => setEnglishOpen(!englishOpen)}
+                className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary hover:text-text-primary cursor-pointer"
+              >
+                {englishOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                <span>English Vocab</span>
+              </button>
+              <button
+                onClick={() => handleOpenAddTopic(false)}
+                className="p-0.5 rounded-md text-text-secondary hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                title="Add English Vocab topic"
+                aria-label="Add English Vocab topic"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
             {englishOpen && (
               <div className="pl-1.5 space-y-0.5 border-l border-slate-100 ml-2">
                 {englishSections.map((sec) => (
-                  <button
-                    key={sec.id}
-                    onClick={() => handleSectionClick(sec.id)}
-                    className={`w-full text-left px-2 py-1.5 rounded-lg text-xs transition-all ${activeClass(`section-${sec.id}`)}`}
-                  >
-                    {sec.label}
-                  </button>
+                  <div key={sec.id} className="group flex items-center gap-0.5">
+                    <button
+                      onClick={() => handleSectionClick(sec.id)}
+                      className={`flex-1 min-w-0 truncate text-left px-2 py-1.5 rounded-lg text-xs transition-all cursor-pointer ${activeClass(`section-${sec.id}`)}`}
+                      title={sec.label}
+                    >
+                      {sec.label}
+                    </button>
+                    <button
+                      onClick={(e) => handleDeleteTopic(e, sec)}
+                      className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all shrink-0 cursor-pointer"
+                      title={`Delete ${sec.label}`}
+                      aria-label={`Delete ${sec.label}`}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -451,24 +513,44 @@ export default function Sidebar({
 
           {/* Bangla Section Header */}
           <div className="space-y-1">
-            <button
-              onClick={() => setBanglaOpen(!banglaOpen)}
-              className="w-full flex items-center justify-between px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-text-secondary hover:text-text-primary"
-            >
-              <span>Bangla Vocab</span>
-              {banglaOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-            </button>
+            <div className="flex items-center justify-between px-2 py-1">
+              <button
+                onClick={() => setBanglaOpen(!banglaOpen)}
+                className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-text-secondary hover:text-text-primary cursor-pointer"
+              >
+                {banglaOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                <span>Bangla Vocab</span>
+              </button>
+              <button
+                onClick={() => handleOpenAddTopic(true)}
+                className="p-0.5 rounded-md text-text-secondary hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                title="Add Bangla Vocab topic"
+                aria-label="Add Bangla Vocab topic"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
 
             {banglaOpen && (
               <div className="pl-1.5 space-y-0.5 border-l border-slate-100 ml-2">
                 {banglaSections.map((sec) => (
-                  <button
-                    key={sec.id}
-                    onClick={() => handleSectionClick(sec.id)}
-                    className={`w-full text-left px-2 py-1.5 rounded-lg text-xs transition-all bengali-text ${activeClass(`section-${sec.id}`)}`}
-                  >
-                    {sec.label}
-                  </button>
+                  <div key={sec.id} className="group flex items-center gap-0.5">
+                    <button
+                      onClick={() => handleSectionClick(sec.id)}
+                      className={`flex-1 min-w-0 truncate text-left px-2 py-1.5 rounded-lg text-xs transition-all bengali-text cursor-pointer ${activeClass(`section-${sec.id}`)}`}
+                      title={sec.label}
+                    >
+                      {sec.label}
+                    </button>
+                    <button
+                      onClick={(e) => handleDeleteTopic(e, sec)}
+                      className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all shrink-0 cursor-pointer"
+                      title={`Delete ${sec.label}`}
+                      aria-label={`Delete ${sec.label}`}
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -638,6 +720,16 @@ export default function Sidebar({
           </div>
         </div>
       )}
+
+      <ManageVocabTopicModal
+        isOpen={showAddTopicModal}
+        initialIsBangla={addTopicIsBangla}
+        onClose={() => setShowAddTopicModal(false)}
+        onCreated={(topic) => {
+          onNavigate(`section-${topic.id}`);
+        }}
+        showToast={showToast}
+      />
     </>
   );
 }

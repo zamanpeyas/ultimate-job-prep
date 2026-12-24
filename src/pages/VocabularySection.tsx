@@ -16,18 +16,52 @@ import {
   Inbox
 } from 'lucide-react';
 import api from '../api';
-import { Pagination } from '../types';
+import { Pagination, VocabTopicMeta } from '../types';
+import { VOCAB_TOPICS_UPDATED_EVENT } from '../data/defaultSeedData';
 
 interface VocabularySectionProps {
-  sectionId: string; // e.g. root-words, general-words, samartha-shabd
+  sectionId: string; // e.g. root-words, general-words, samartha-shabd, or custom topic id
   onBack: () => void;
   showToast: (message: string, type: 'success' | 'error' | 'warning') => void;
 }
 
 export default function VocabularySection({ sectionId, onBack, showToast }: VocabularySectionProps) {
-  const isBangla = [
+  const [topicMeta, setTopicMeta] = useState<VocabTopicMeta | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadMeta = async () => {
+      try {
+        const list = await api.getVocabTopics();
+        if (active) {
+          setTopicMeta(list.find(t => t.id === sectionId) || null);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    loadMeta();
+    window.addEventListener(VOCAB_TOPICS_UPDATED_EVENT, loadMeta);
+    return () => {
+      active = false;
+      window.removeEventListener(VOCAB_TOPICS_UPDATED_EVENT, loadMeta);
+    };
+  }, [sectionId]);
+
+  const builtinBangla = [
     'bakko-sankochan', 'bagdhara', 'samartha-shabd', 'biporit-shabd', 'poribhasha', 'shobdartha', 'shobdjor', 'probad-probochon'
   ].includes(sectionId);
+  const isBangla = topicMeta ? topicMeta.isBangla : builtinBangla;
+  const isCustomWordLayout = Boolean(topicMeta?.isCustom && topicMeta.layout === 'word');
+  const isCustomPairLayout = Boolean(topicMeta?.isCustom && topicMeta.layout === 'pair');
+  const isWordStyleSection =
+    sectionId === 'general-words' ||
+    sectionId === 'word-smart-1' ||
+    sectionId === 'word-smart-2' ||
+    sectionId === 'bank-vocab' ||
+    sectionId === 'news-vocab' ||
+    isCustomWordLayout;
+  const isPairStyleSection = sectionId === 'shobdartha' || isCustomPairLayout;
 
   const sectionCategory = isBangla ? 'bangla' : 'english';
 
@@ -125,7 +159,17 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
     }
   };
 
-  const meta = sectionMeta[sectionId] || { title: 'Section', subtitle: 'Study Bank', headers: [] };
+  const meta = sectionMeta[sectionId] || (
+    topicMeta
+      ? {
+          title: topicMeta.label,
+          subtitle: topicMeta.subtitle || (topicMeta.isBangla ? 'Custom Bangla vocabulary section' : 'Custom English vocabulary section'),
+          headers: topicMeta.layout === 'pair'
+            ? ['Word', 'Meaning']
+            : ['Word', 'Bengali Meaning', 'English Definition', 'Example Sentence']
+        }
+      : { title: 'Section', subtitle: 'Study Bank', headers: [] }
+  );
 
   // Local State
   const [data, setData] = useState<any[]>([]);
@@ -297,7 +341,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
     if (sectionId === 'samartha-shabd') {
       setSynonymInputs(item.synonyms && item.synonyms.length > 0 ? [...item.synonyms] : ['']);
       setAntonymInputs(['']);
-    } else if (sectionId === 'root-words' || sectionId === 'general-words' || sectionId === 'word-smart-1' || sectionId === 'word-smart-2' || sectionId === 'bank-vocab' || sectionId === 'news-vocab') {
+    } else if (sectionId === 'root-words' || isWordStyleSection) {
       setSynonymInputs(item.synonyms && item.synonyms.length > 0 ? [...item.synonyms] : ['']);
       setAntonymInputs(item.antonyms && item.antonyms.length > 0 ? [...item.antonyms] : ['']);
     } else {
@@ -320,7 +364,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
           return;
         }
         payload.synonyms = filteredSynonyms;
-      } else if (sectionId === 'root-words' || sectionId === 'general-words' || sectionId === 'word-smart-1' || sectionId === 'word-smart-2' || sectionId === 'bank-vocab' || sectionId === 'news-vocab') {
+      } else if (sectionId === 'root-words' || isWordStyleSection) {
         payload.synonyms = synonymInputs.map(s => s.trim()).filter(Boolean);
         payload.antonyms = antonymInputs.map(a => a.trim()).filter(Boolean);
       }
@@ -478,6 +522,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
   };
 
   return (
+    <>
     <div className="flex-1 p-3 sm:p-4 md:p-5 space-y-4 max-w-6xl mx-auto w-full min-w-0 animate-fade-up">
       {/* Back & Heading Navbar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -559,7 +604,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                   <th className="px-3 py-2.5 w-10 text-center">#</th>
 
                   {/* Section specific columns */}
-                  {(sectionId === 'general-words' || sectionId === 'word-smart-1' || sectionId === 'word-smart-2' || sectionId === 'bank-vocab' || sectionId === 'news-vocab') && (
+                  {isWordStyleSection && (
                     <>
                       <th className="p-4 cursor-pointer hover:text-text-primary" onClick={() => handleSortToggle('word')}>
                         Word <ArrowUpDown className="w-3 h-3 inline ml-1" />
@@ -657,7 +702,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                     </>
                   )}
 
-                  {sectionId === 'shobdartha' && (
+                  {isPairStyleSection && (
                     <>
                       <th className="p-4 cursor-pointer hover:text-text-primary font-bold" onClick={() => handleSortToggle('word')}>
                         Word <ArrowUpDown className="w-3 h-3 inline ml-1" />
@@ -694,9 +739,9 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                       {index + 1 + (pagination.page - 1) * pagination.limit}
                     </td>
 
-                    {(sectionId === 'general-words' || sectionId === 'word-smart-1' || sectionId === 'word-smart-2' || sectionId === 'bank-vocab' || sectionId === 'news-vocab') && (
+                    {isWordStyleSection && (
                       <>
-                        <td className="p-4 font-bold text-text-primary">{item.word}</td>
+                        <td className={`p-4 font-bold text-text-primary ${isBangla ? 'bengali-text' : ''}`}>{item.word}</td>
                         <td className="p-4 text-slate-800">{item.bangla_meaning}</td>
                         <td className="p-4">
                           <div className="space-y-1">
@@ -803,10 +848,10 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                       </>
                     )}
 
-                    {sectionId === 'shobdartha' && (
+                    {isPairStyleSection && (
                       <>
-                        <td className="p-4 font-bold text-text-primary bengali-text">{item.word}</td>
-                        <td className="p-4 text-slate-800 font-semibold bengali-text">{item.meaning}</td>
+                        <td className={`p-4 font-bold text-text-primary ${isBangla ? 'bengali-text' : ''}`}>{item.word}</td>
+                        <td className={`p-4 text-slate-800 font-semibold ${isBangla ? 'bengali-text' : ''}`}>{item.meaning}</td>
                       </>
                     )}
 
@@ -878,10 +923,11 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
           )}
         </div>
       )}
+    </div>
 
       {/* Dynamic Form Editor Modal (Autosaves to local storage) */}
       {showFormModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center z-50 p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center z-[60] p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
           <div className="bg-white rounded-3xl w-full max-w-lg p-4 sm:p-6 shadow-2xl border border-slate-100 max-h-[90dvh] overflow-y-auto animate-fade-up">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <h3 className="text-base font-bold text-text-primary">
@@ -1035,10 +1081,10 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                 </>
               )}
 
-              {(sectionId === 'general-words' || sectionId === 'word-smart-1' || sectionId === 'word-smart-2' || sectionId === 'bank-vocab' || sectionId === 'news-vocab') && (
+              {isWordStyleSection && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">English Word*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Word*</label>
                     <input
                       type="text"
                       required
@@ -1444,7 +1490,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                 </>
               )}
 
-              {sectionId === 'shobdartha' && (
+              {isPairStyleSection && (
                 <>
                   <div>
                     <label className="block font-bold text-text-secondary mb-1.5 uppercase">Word*</label>
@@ -1545,8 +1591,8 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-up">
-          <div className="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl border border-slate-100 text-center">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl border border-slate-100 text-center animate-fade-up">
             <div className="w-12 h-12 bg-rose-50 text-rose-600 border border-rose-100/50 rounded-2xl flex items-center justify-center mx-auto mb-4">
               <Trash2 className="w-5 h-5" />
             </div>
@@ -1571,6 +1617,6 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

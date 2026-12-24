@@ -128,6 +128,19 @@ export interface ProbadProbochon {
   updated_at: string;
 }
 
+export type CustomTopicLayout = 'word' | 'pair';
+
+export interface VocabTopicMeta {
+  id: string;
+  label: string;
+  isBangla: boolean;
+  layout: CustomTopicLayout | 'builtin';
+  subtitle?: string;
+  isCustom: boolean;
+  table?: string;
+  created_at?: string;
+}
+
 // Stats & Metadata
 export interface SectionOverview {
   section: string;
@@ -136,6 +149,9 @@ export interface SectionOverview {
   count: number;
   lastUpdated: string;
   isBangla: boolean;
+  subtitle?: string;
+  isCustom?: boolean;
+  layout?: CustomTopicLayout | 'builtin';
 }
 
 export interface RecentActivity {

@@ -20,7 +20,9 @@ import {
   ExamSyllabus,
   ExamSyllabusPart,
   SyllabusSubject,
-  SyllabusTopicItem
+  SyllabusTopicItem,
+  VocabTopicMeta,
+  CustomTopicLayout
 } from '../types';
 import {
   DatabaseSchema,
@@ -29,6 +31,8 @@ import {
   ENGLISH_TABLES,
   BANGLA_TABLES,
   ALL_VOCAB_TABLES,
+  BUILTIN_VOCAB_TOPICS,
+  VOCAB_TOPICS_UPDATED_EVENT,
   DEFAULT_STUDY_PROGRESS,
   DEFAULT_STUDY_RESOURCES,
   createEmptyStudyProgress,
@@ -86,6 +90,19 @@ class LocalDbService {
         parsed[t] = wasCleared ? [] : clone(seed[t]);
         modified = true;
       }
+    }
+
+    if (!Array.isArray(parsed.custom_vocab_topics)) {
+      parsed.custom_vocab_topics = [];
+      modified = true;
+    }
+    if (!parsed.custom_vocab_entries || typeof parsed.custom_vocab_entries !== 'object' || Array.isArray(parsed.custom_vocab_entries)) {
+      parsed.custom_vocab_entries = {};
+      modified = true;
+    }
+    if (!Array.isArray(parsed.hidden_vocab_topics)) {
+      parsed.hidden_vocab_topics = [];
+      modified = true;
     }
 
     if (!Array.isArray(parsed.exam_history)) {
@@ -207,12 +224,196 @@ class LocalDbService {
     }
   }
 
-  private resolveTable(type: string): VocabTableName {
-    const tableName = ROUTE_TABLE_MAP[type];
-    if (!tableName) {
-      throw new Error(`Section type '${type}' not found.`);
+  private emitTopicsUpdated(): void {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new CustomEvent(VOCAB_TOPICS_UPDATED_EVENT));
     }
-    return tableName;
+  }
+
+  private getActiveTopics(db: DatabaseSchema): VocabTopicMeta[] {
+    const hiddenSet = new Set(db.hidden_vocab_topics || []);
+    const builtIns = BUILTIN_VOCAB_TOPICS.filter(t => !hiddenSet.has(t.id));
+    const customs = (db.custom_vocab_topics || []).map(t => ({
+      ...t,
+      isCustom: true,
+      table: t.table || `custom_${t.id}`
+    }));
+    return [...builtIns, ...customs];
+  }
+
+  private findCustomTopic(db: DatabaseSchema, id: string): VocabTopicMeta | undefined {
+    return (db.custom_vocab_topics || []).find(t => t.id === id);
+  }
+
+  private resolveTopicTarget(
+    db: DatabaseSchema,
+    type: string
+  ): { isCustom: false; tableName: VocabTableName; meta?: VocabTopicMeta } | { isCustom: true; customId: string; tableKey: string; meta: VocabTopicMeta } {
+    const tableName = ROUTE_TABLE_MAP[type];
+    if (tableName) {
+      return {
+        isCustom: false,
+        tableName,
+        meta: BUILTIN_VOCAB_TOPICS.find(t => t.id === type)
+      };
+    }
+    const customMeta = this.findCustomTopic(db, type);
+    if (customMeta) {
+      return {
+        isCustom: true,
+        customId: customMeta.id,
+        tableKey: customMeta.table || `custom_${customMeta.id}`,
+        meta: customMeta
+      };
+    }
+    throw new Error(`Section type '${type}' not found.`);
+  }
+
+  private getTopicEntriesArray(db: DatabaseSchema, type: string): any[] {
+    const target = this.resolveTopicTarget(db, type);
+    if ('tableName' in target) {
+      return (db[target.tableName] as any[]) || [];
+    }
+    return Array.isArray(db.custom_vocab_entries?.[target.customId])
+      ? db.custom_vocab_entries[target.customId]
+      : [];
+  }
+
+  private setTopicEntriesArray(db: DatabaseSchema, type: string, list: any[]): void {
+    const target = this.resolveTopicTarget(db, type);
+    if ('tableName' in target) {
+      (db[target.tableName] as any) = list;
+      return;
+    }
+    if (!db.custom_vocab_entries || typeof db.custom_vocab_entries !== 'object') {
+      db.custom_vocab_entries = {};
+    }
+    db.custom_vocab_entries[target.customId] = list;
+  }
+
+  private slugifyTopicId(label: string): string {
+    const asciiSlug = label
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32);
+    if (asciiSlug.length >= 2) {
+      return `custom-${asciiSlug}`;
+    }
+    return `custom-topic-${Date.now().toString(36)}`;
+  }
+
+  // ==================== DYNAMIC VOCAB TOPICS ====================
+
+  async getVocabTopics(): Promise<VocabTopicMeta[]> {
+    const db = await this.getDb();
+    return clone(this.getActiveTopics(db));
+  }
+
+  async addCustomVocabTopic(payload: {
+    label: string;
+    isBangla: boolean;
+    layout?: CustomTopicLayout;
+    subtitle?: string;
+  }): Promise<VocabTopicMeta> {
+    return this.runExclusive(async () => {
+      const label = String(payload.label || '').trim();
+      if (!label) {
+        throw new Error('Topic name is required.');
+      }
+
+      const db = await this.getDb();
+      if (!Array.isArray(db.custom_vocab_topics)) db.custom_vocab_topics = [];
+      if (!db.custom_vocab_entries || typeof db.custom_vocab_entries !== 'object') db.custom_vocab_entries = {};
+
+      const activeTopics = this.getActiveTopics(db);
+      const duplicate = activeTopics.find(t => t.label.trim().toLowerCase() === label.toLowerCase() && t.isBangla === payload.isBangla);
+      if (duplicate) {
+        throw new Error('A topic with this name already exists in this category.');
+      }
+
+      const baseId = this.slugifyTopicId(label);
+      let id = baseId;
+      let suffix = 1;
+      const usedIds = new Set([
+        ...Object.keys(ROUTE_TABLE_MAP),
+        ...(db.custom_vocab_topics || []).map(t => t.id),
+        'mistake-bank'
+      ]);
+      while (usedIds.has(id)) {
+        suffix++;
+        id = `${baseId}-${suffix}`;
+      }
+
+      const layout: CustomTopicLayout = payload.layout === 'word' || payload.layout === 'pair'
+        ? payload.layout
+        : payload.isBangla
+          ? 'pair'
+          : 'word';
+
+      const newTopic: VocabTopicMeta = {
+        id,
+        label,
+        isBangla: Boolean(payload.isBangla),
+        layout,
+        subtitle: String(payload.subtitle || '').trim() || undefined,
+        isCustom: true,
+        table: `custom_${id}`,
+        created_at: new Date().toISOString()
+      };
+
+      db.custom_vocab_topics.push(newTopic);
+      db.custom_vocab_entries[id] = [];
+
+      // Ensure it is not hidden
+      if (Array.isArray(db.hidden_vocab_topics)) {
+        db.hidden_vocab_topics = db.hidden_vocab_topics.filter(h => h !== id);
+      }
+
+      await this.persistDb(db, true);
+      this.emitTopicsUpdated();
+      return clone(newTopic);
+    });
+  }
+
+  async deleteVocabTopic(topicId: string): Promise<{ success: boolean; message: string }> {
+    return this.runExclusive(async () => {
+      const db = await this.getDb();
+      const builtInTable = ROUTE_TABLE_MAP[topicId];
+
+      if (builtInTable) {
+        if (!Array.isArray(db.hidden_vocab_topics)) db.hidden_vocab_topics = [];
+        if (!db.hidden_vocab_topics.includes(topicId)) {
+          db.hidden_vocab_topics.push(topicId);
+        }
+        (db[builtInTable] as any) = [];
+        if (Array.isArray(db.mistake_bank)) {
+          db.mistake_bank = db.mistake_bank.filter(m => m.section_name !== topicId && m.entry_table !== builtInTable);
+        }
+        await this.persistDb(db, true);
+        this.emitTopicsUpdated();
+        return { success: true, message: 'Topic deleted successfully.' };
+      }
+
+      const customIdx = (db.custom_vocab_topics || []).findIndex(t => t.id === topicId);
+      if (customIdx === -1) {
+        throw new Error('Topic not found.');
+      }
+      const removed = db.custom_vocab_topics[customIdx];
+      const tableKey = removed.table || `custom_${topicId}`;
+      db.custom_vocab_topics.splice(customIdx, 1);
+      if (db.custom_vocab_entries && typeof db.custom_vocab_entries === 'object') {
+        delete db.custom_vocab_entries[topicId];
+      }
+      if (Array.isArray(db.mistake_bank)) {
+        db.mistake_bank = db.mistake_bank.filter(m => m.section_name !== topicId && m.entry_table !== tableKey);
+      }
+
+      await this.persistDb(db, true);
+      this.emitTopicsUpdated();
+      return { success: true, message: 'Topic deleted successfully.' };
+    });
   }
 
   // ==================== VOCABULARY CRUD & QUERIES ====================
@@ -221,9 +422,8 @@ class LocalDbService {
     type: string,
     params: { search?: string; sort?: string; order?: 'asc' | 'desc'; page?: number; limit?: number } = {}
   ): Promise<SectionResponse<T>> {
-    const tableName = this.resolveTable(type);
     const db = await this.getDb();
-    let list = [...((db[tableName] as any[]) || [])];
+    let list = [...this.getTopicEntriesArray(db, type)];
 
     const { search, sort, order, page = 1, limit = 20 } = params;
 
@@ -274,9 +474,8 @@ class LocalDbService {
 
   async addEntry<T>(type: string, entry: any): Promise<T> {
     return this.runExclusive(async () => {
-      const tableName = this.resolveTable(type);
       const db = await this.getDb();
-      const list = (db[tableName] as any[]) || [];
+      const list = [...this.getTopicEntriesArray(db, type)];
       const newId = list.length > 0 ? Math.max(...list.map(i => i.id || 0)) + 1 : 1;
       const timestamp = new Date().toISOString();
       const newEntry = {
@@ -286,7 +485,7 @@ class LocalDbService {
         updated_at: timestamp
       };
       list.push(newEntry);
-      (db[tableName] as any) = list;
+      this.setTopicEntriesArray(db, type, list);
       await this.persistDb(db, true);
       return clone(newEntry) as T;
     });
@@ -294,9 +493,8 @@ class LocalDbService {
 
   async editEntry<T>(type: string, id: number, entry: any): Promise<T> {
     return this.runExclusive(async () => {
-      const tableName = this.resolveTable(type);
       const db = await this.getDb();
-      const list = (db[tableName] as any[]) || [];
+      const list = [...this.getTopicEntriesArray(db, type)];
       const index = list.findIndex(item => item.id === id);
       if (index === -1) {
         throw new Error('Entry not found');
@@ -308,7 +506,7 @@ class LocalDbService {
         updated_at: new Date().toISOString()
       };
       list[index] = updatedEntry;
-      (db[tableName] as any) = list;
+      this.setTopicEntriesArray(db, type, list);
       await this.persistDb(db);
       return clone(updatedEntry) as T;
     });
@@ -316,15 +514,14 @@ class LocalDbService {
 
   async deleteEntry(type: string, id: number): Promise<{ success: boolean; message: string }> {
     return this.runExclusive(async () => {
-      const tableName = this.resolveTable(type);
       const db = await this.getDb();
-      const list = (db[tableName] as any[]) || [];
+      const list = [...this.getTopicEntriesArray(db, type)];
       const index = list.findIndex(item => item.id === id);
       if (index === -1) {
         throw new Error('Entry not found');
       }
       list.splice(index, 1);
-      (db[tableName] as any) = list;
+      this.setTopicEntriesArray(db, type, list);
       await this.persistDb(db);
       return { success: true, message: 'Deleted successfully' };
     });
@@ -332,9 +529,8 @@ class LocalDbService {
 
   async clearTopicData(type: string): Promise<{ success: boolean; message: string }> {
     return this.runExclusive(async () => {
-      const tableName = this.resolveTable(type);
       const db = await this.getDb();
-      (db[tableName] as any) = [];
+      this.setTopicEntriesArray(db, type, []);
       await this.persistDb(db);
       return { success: true, message: `All data for ${type} cleared successfully.` };
     });
@@ -347,6 +543,7 @@ class LocalDbService {
       await appStore.setItem(APP_DB_KEY, empty);
       this.initPromise = Promise.resolve(clone(empty));
       backupTracker.resetAll();
+      this.emitTopicsUpdated();
       return { success: true, message: 'All database data cleared successfully.' };
     });
   }
@@ -356,9 +553,12 @@ class LocalDbService {
   async getSectionsOverview(): Promise<SectionOverview[]> {
     const db = await this.getDb();
     const result: SectionOverview[] = [];
+    const activeTopics = this.getActiveTopics(db);
 
-    for (const [routeType, dbTable] of Object.entries(ROUTE_TABLE_MAP)) {
-      const list = (db[dbTable] as any[]) || [];
+    for (const topic of activeTopics) {
+      const list = topic.isCustom
+        ? (db.custom_vocab_entries?.[topic.id] || [])
+        : ((db[topic.table as VocabTableName] as any[]) || []);
       const count = list.length;
       let lastUpdated = 'Never';
       if (count > 0) {
@@ -370,21 +570,17 @@ class LocalDbService {
       }
 
       result.push({
-        section: routeType,
-        displayName: routeType.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-        table: dbTable,
+        section: topic.id,
+        displayName: topic.isCustom
+          ? topic.label
+          : topic.id.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+        table: topic.table || `custom_${topic.id}`,
         count,
         lastUpdated,
-        isBangla: [
-          'bakko-sankochan',
-          'bagdhara',
-          'samartha-shabd',
-          'biporit-shabd',
-          'poribhasha',
-          'shobdartha',
-          'shobdjor',
-          'probad-probochon'
-        ].includes(routeType)
+        isBangla: topic.isBangla,
+        subtitle: topic.subtitle,
+        isCustom: topic.isCustom,
+        layout: topic.layout
       });
     }
 
@@ -394,15 +590,21 @@ class LocalDbService {
   async getRecentActivity(): Promise<RecentActivity[]> {
     const db = await this.getDb();
     const allActivities: RecentActivity[] = [];
+    const activeTopics = this.getActiveTopics(db);
 
-    for (const [routeType, dbTable] of Object.entries(ROUTE_TABLE_MAP)) {
-      const list = (db[dbTable] as any[]) || [];
+    for (const topic of activeTopics) {
+      const dbTable = topic.table || `custom_${topic.id}`;
+      const list = topic.isCustom
+        ? (db.custom_vocab_entries?.[topic.id] || [])
+        : ((db[dbTable as VocabTableName] as any[]) || []);
       for (const item of list) {
         allActivities.push({
           id: item.id,
           table: dbTable,
-          section: routeType,
-          displayName: routeType.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+          section: topic.id,
+          displayName: topic.isCustom
+            ? topic.label
+            : topic.id.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
           label: item.word || item.phrase || item.proverb || item.substitution || item.singular || item.clause || item.term || item.root_word || '',
           meaning:
             item.bangla_meaning ||
@@ -425,6 +627,15 @@ class LocalDbService {
 
   // ==================== EXAM GENERATOR & HISTORY ====================
 
+  private shuffleArray<T>(items: T[]): T[] {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
   async generateExam(config: Record<string, number>): Promise<{ questions: any[] }> {
     if (!config || typeof config !== 'object') {
       throw new Error('Missing topic configuration.');
@@ -432,8 +643,17 @@ class LocalDbService {
 
     const db = await this.getDb();
     const questions: any[] = [];
+    const seenEntryKeys = new Set<string>();
+    const seenQuestionTexts = new Set<string>();
 
-    for (const [routeType, count] of Object.entries(config)) {
+    // Process mistake-bank first so mixed exams do not duplicate those entries
+    const entries = Object.entries(config).sort(([a], [b]) => {
+      if (a === 'mistake-bank') return -1;
+      if (b === 'mistake-bank') return 1;
+      return 0;
+    });
+
+    for (const [routeType, count] of entries) {
       const qCount = parseInt(String(count), 10) || 0;
       if (qCount <= 0) continue;
 
@@ -441,36 +661,54 @@ class LocalDbService {
       if (routeType === 'mistake-bank') {
         try {
           const mistakeRes = await this.generateMistakeExam(qCount);
-          questions.push(...mistakeRes.questions);
+          for (const mq of mistakeRes.questions) {
+            const entryKey = `${mq.entry_table}:${mq.entry_id}`;
+            const qKey = String(mq.question_text || '').trim().toLowerCase();
+            if (!qKey || seenEntryKeys.has(entryKey) || seenQuestionTexts.has(qKey)) continue;
+            seenEntryKeys.add(entryKey);
+            seenQuestionTexts.add(qKey);
+            questions.push(mq);
+          }
         } catch {
           // Ignore if mistake bank is empty
         }
         continue;
       }
 
-      const tableName = ROUTE_TABLE_MAP[routeType];
-      if (!tableName) continue;
+      const builtInTable = ROUTE_TABLE_MAP[routeType];
+      const customMeta = !builtInTable ? this.findCustomTopic(db, routeType) : undefined;
+      if (!builtInTable && !customMeta) continue;
 
-      const allEntries = (db[tableName] as any[]) || [];
+      const tableName = builtInTable || (customMeta!.table || `custom_${customMeta!.id}`);
+      const allEntries = builtInTable
+        ? ((db[builtInTable] as any[]) || [])
+        : (db.custom_vocab_entries?.[customMeta!.id] || []);
       if (allEntries.length < 4) continue;
 
-      const shuffled = [...allEntries].sort(() => 0.5 - Math.random());
-      const selected = shuffled.slice(0, qCount);
+      const shuffled = this.shuffleArray(allEntries);
+      let addedForTopic = 0;
 
-      for (const entry of selected) {
+      for (const entry of shuffled) {
+        if (addedForTopic >= qCount) break;
+
+        const entryKey = `${tableName}:${entry.id}`;
+        if (seenEntryKeys.has(entryKey)) continue;
+
         let questionText = '';
         let correctAnswer = '';
         let wrongAnswers: string[] = [];
         const pool = allEntries.filter(e => e.id !== entry.id);
 
-        if (
+        const isWordStyle =
           tableName === 'root_words' ||
           tableName === 'general_words' ||
           tableName === 'word_smart_1' ||
           tableName === 'word_smart_2' ||
           tableName === 'bank_vocab' ||
-          tableName === 'news_vocab'
-        ) {
+          tableName === 'news_vocab' ||
+          Boolean(customMeta && customMeta.layout === 'word');
+
+        if (isWordStyle) {
           const availableTypes: string[] = ['bangla_meaning'];
           if (entry.english_definition && entry.english_definition.trim()) {
             availableTypes.push('english_definition');
@@ -485,9 +723,11 @@ class LocalDbService {
           const chosenType = availableTypes[Math.floor(Math.random() * availableTypes.length)];
 
           if (chosenType === 'bangla_meaning') {
-            questionText = `What is the Bengali meaning of '${entry.word}'?`;
-            correctAnswer = entry.bangla_meaning;
-            wrongAnswers = pool.map(e => e.bangla_meaning).filter(Boolean);
+            questionText = customMeta?.isBangla
+              ? `'${entry.word}' এর সঠিক অর্থ কোনটি?`
+              : `What is the Bengali meaning of '${entry.word}'?`;
+            correctAnswer = entry.bangla_meaning || entry.meaning || '';
+            wrongAnswers = pool.map(e => e.bangla_meaning || e.meaning).filter(Boolean);
           } else if (chosenType === 'english_definition') {
             questionText = `Which word matches the definition: "${entry.english_definition}"?`;
             correctAnswer = entry.word;
@@ -509,6 +749,14 @@ class LocalDbService {
               wrongAnswers = [...wrongAnswers, ...pool.map(e => e.word).filter(w => w !== entry.word)];
             }
           }
+        } else if (customMeta && customMeta.layout === 'pair') {
+          questionText = customMeta.isBangla
+            ? `'${entry.word}' এর সঠিক অর্থ কোনটি?`
+            : `What does '${entry.word}' mean?`;
+          correctAnswer = entry.meaning || entry.bangla_meaning || '';
+          wrongAnswers = pool
+            .map(e => e.meaning || e.bangla_meaning || '')
+            .filter(val => val && val !== correctAnswer);
         } else {
           switch (tableName) {
             case 'one_word_substitution':
@@ -587,14 +835,31 @@ class LocalDbService {
           }
         }
 
-        wrongAnswers = Array.from(new Set(wrongAnswers));
-        while (wrongAnswers.length < 3) {
-          wrongAnswers.push(`Option ${wrongAnswers.length + 1} fallback`);
+        const qKey = questionText.trim().toLowerCase();
+        if (!questionText.trim() || !correctAnswer || seenQuestionTexts.has(qKey)) {
+          continue;
         }
 
-        const selectedWrongs = wrongAnswers.sort(() => 0.5 - Math.random()).slice(0, 3);
-        const options = [correctAnswer, ...selectedWrongs].sort(() => 0.5 - Math.random());
+        const seenOptKeys = new Set<string>([String(correctAnswer).trim().toLowerCase()]);
+        const uniqueWrongAnswers: string[] = [];
+        for (const w of wrongAnswers) {
+          const trimmed = String(w || '').trim();
+          const lower = trimmed.toLowerCase();
+          if (trimmed && !seenOptKeys.has(lower)) {
+            seenOptKeys.add(lower);
+            uniqueWrongAnswers.push(trimmed);
+          }
+        }
 
+        while (uniqueWrongAnswers.length < 3) {
+          uniqueWrongAnswers.push(`Option ${uniqueWrongAnswers.length + 1} fallback`);
+        }
+
+        const selectedWrongs = this.shuffleArray(uniqueWrongAnswers).slice(0, 3);
+        const options = this.shuffleArray([correctAnswer, ...selectedWrongs]);
+
+        seenEntryKeys.add(entryKey);
+        seenQuestionTexts.add(qKey);
         questions.push({
           entry_id: entry.id,
           entry_table: tableName,
@@ -603,10 +868,11 @@ class LocalDbService {
           options,
           correct_answer: correctAnswer
         });
+        addedForTopic++;
       }
     }
 
-    return { questions: questions.sort(() => 0.5 - Math.random()) };
+    return { questions: this.shuffleArray(questions) };
   }
 
   async submitExam(payload: {
@@ -763,19 +1029,47 @@ class LocalDbService {
       throw new Error('Mistake bank is empty.');
     }
 
-    const shuffledMistakes = [...mistakesList].sort(() => 0.5 - Math.random());
-    const pickedMistakes =
-      limit && limit > 0 ? shuffledMistakes.slice(0, limit) : shuffledMistakes;
+    const shuffledMistakes = this.shuffleArray(mistakesList);
+    const seenMistakeKeys = new Set<string>();
+    const seenMistakeQuestions = new Set<string>();
+    const uniqueMistakes: MistakeBankEntry[] = [];
+    for (const m of shuffledMistakes) {
+      const entryKey = `${m.entry_table}:${m.entry_id}`;
+      const qKey = String(m.question_text || '').trim().toLowerCase();
+      if (!qKey || seenMistakeKeys.has(entryKey) || seenMistakeQuestions.has(qKey)) continue;
+      seenMistakeKeys.add(entryKey);
+      seenMistakeQuestions.add(qKey);
+      uniqueMistakes.push(m);
+      if (limit && limit > 0 && uniqueMistakes.length >= limit) break;
+    }
 
     const questions: any[] = [];
-    for (const mistake of pickedMistakes) {
-      const tableCollection = (db[mistake.entry_table as keyof DatabaseSchema] as any[]) || [];
+    for (const mistake of uniqueMistakes) {
+      const customMeta = mistake.entry_table?.startsWith('custom_')
+        ? this.findCustomTopic(db, mistake.entry_table.replace(/^custom_/, '')) || this.findCustomTopic(db, mistake.section_name)
+        : this.findCustomTopic(db, mistake.section_name);
+      const tableCollection = customMeta
+        ? (db.custom_vocab_entries?.[customMeta.id] || [])
+        : ((db[mistake.entry_table as keyof DatabaseSchema] as any[]) || []);
       const pool = tableCollection.filter(e => e.id !== mistake.entry_id);
       let wrongAnswers: string[] = [];
 
       if (mistake.entry_table === 'samartha_shabd') {
         wrongAnswers = pool
           .map(e => (e.synonyms && e.synonyms[0] ? e.synonyms[0] : ''))
+          .filter(val => val && val !== mistake.correct_answer);
+      } else if (customMeta) {
+        wrongAnswers = pool
+          .map(e => {
+            if (customMeta.layout === 'pair') return e.meaning || e.bangla_meaning || '';
+            if (mistake.question_text.includes('meaning of') || mistake.question_text.includes('সঠিক অর্থ')) {
+              return e.bangla_meaning || e.meaning || '';
+            }
+            if (mistake.question_text.includes('matches the definition')) return e.word;
+            if (mistake.question_text.includes('synonym of')) return e.synonyms && e.synonyms[0] ? e.synonyms[0] : e.word;
+            if (mistake.question_text.includes('antonym of')) return e.antonyms && e.antonyms[0] ? e.antonyms[0] : e.word;
+            return e.bangla_meaning || e.meaning || e.word || '';
+          })
           .filter(val => val && val !== mistake.correct_answer);
       } else {
         wrongAnswers = pool
@@ -810,13 +1104,22 @@ class LocalDbService {
           .filter(val => val && val !== mistake.correct_answer);
       }
 
-      wrongAnswers = Array.from(new Set(wrongAnswers));
-      while (wrongAnswers.length < 3) {
-        wrongAnswers.push(`Option ${wrongAnswers.length + 1} fallback`);
+      const seenOptKeys = new Set<string>([String(mistake.correct_answer || '').trim().toLowerCase()]);
+      const uniqueWrongAnswers: string[] = [];
+      for (const w of wrongAnswers) {
+        const trimmed = String(w || '').trim();
+        const lower = trimmed.toLowerCase();
+        if (trimmed && !seenOptKeys.has(lower)) {
+          seenOptKeys.add(lower);
+          uniqueWrongAnswers.push(trimmed);
+        }
+      }
+      while (uniqueWrongAnswers.length < 3) {
+        uniqueWrongAnswers.push(`Option ${uniqueWrongAnswers.length + 1} fallback`);
       }
 
-      const selectedWrongs = wrongAnswers.sort(() => 0.5 - Math.random()).slice(0, 3);
-      const options = [mistake.correct_answer, ...selectedWrongs].sort(() => 0.5 - Math.random());
+      const selectedWrongs = this.shuffleArray(uniqueWrongAnswers).slice(0, 3);
+      const options = this.shuffleArray([mistake.correct_answer, ...selectedWrongs]);
 
       questions.push({
         mistake_id: mistake.id,
@@ -829,7 +1132,7 @@ class LocalDbService {
       });
     }
 
-    return { questions: questions.sort(() => 0.5 - Math.random()) };
+    return { questions: this.shuffleArray(questions) };
   }
 
   // ==================== ANALYTICS ====================
@@ -883,9 +1186,17 @@ class LocalDbService {
 
   async getAnalyticsSummary(): Promise<AnalyticsSummary> {
     const db = await this.getDb();
+    const activeTopics = this.getActiveTopics(db);
 
-    const totalEnglish = ENGLISH_TABLES.reduce((sum, table) => sum + ((db[table] as any[])?.length || 0), 0);
-    const totalBangla = BANGLA_TABLES.reduce((sum, table) => sum + ((db[table] as any[])?.length || 0), 0);
+    let totalEnglish = 0;
+    let totalBangla = 0;
+    for (const topic of activeTopics) {
+      const count = topic.isCustom
+        ? (db.custom_vocab_entries?.[topic.id]?.length || 0)
+        : ((db[topic.table as VocabTableName] as any[])?.length || 0);
+      if (topic.isBangla) totalBangla += count;
+      else totalEnglish += count;
+    }
     const examHistoryList = db.exam_history || [];
     const mistakeBankList = (db.mistake_bank || []).filter(m => m.is_mastered !== 1);
 
@@ -939,10 +1250,14 @@ class LocalDbService {
   async getSectionPerformance(): Promise<SectionPerformance[]> {
     const db = await this.getDb();
     const examHistoryList = db.exam_history || [];
-    const performance: Record<string, { correct: number; total: number }> = {};
+    const performance: Record<string, { correct: number; total: number; displayName: string }> = {};
 
-    for (const sec of Object.keys(ROUTE_TABLE_MAP)) {
-      performance[sec] = { correct: 0, total: 0 };
+    for (const topic of this.getActiveTopics(db)) {
+      performance[topic.id] = {
+        correct: 0,
+        total: 0,
+        displayName: topic.isCustom ? topic.label.toUpperCase() : topic.id.replace(/-/g, ' ').toUpperCase()
+      };
     }
 
     for (const exam of examHistoryList) {
@@ -961,7 +1276,7 @@ class LocalDbService {
 
     return Object.entries(performance).map(([section, data]) => ({
       section,
-      displayName: section.replace(/-/g, ' ').toUpperCase(),
+      displayName: data.displayName,
       accuracy: data.total > 0 ? Math.round((data.correct / data.total) * 100) : 0,
       total_questions: data.total
     }));
@@ -1914,8 +2229,16 @@ class LocalDbService {
 
   async exportBackupData(): Promise<any> {
     const db = await this.getDb();
-    const totalEnglish = ENGLISH_TABLES.reduce((sum, t) => sum + ((db[t] as any[])?.length || 0), 0);
-    const totalBangla = BANGLA_TABLES.reduce((sum, t) => sum + ((db[t] as any[])?.length || 0), 0);
+    const customTopics = db.custom_vocab_topics || [];
+    const customEntries = db.custom_vocab_entries || {};
+    const customEnglish = customTopics
+      .filter(t => !t.isBangla)
+      .reduce((sum, t) => sum + (customEntries[t.id]?.length || 0), 0);
+    const customBangla = customTopics
+      .filter(t => t.isBangla)
+      .reduce((sum, t) => sum + (customEntries[t.id]?.length || 0), 0);
+    const totalEnglish = ENGLISH_TABLES.reduce((sum, t) => sum + ((db[t] as any[])?.length || 0), 0) + customEnglish;
+    const totalBangla = BANGLA_TABLES.reduce((sum, t) => sum + ((db[t] as any[])?.length || 0), 0) + customBangla;
 
     return {
       app: 'Ultimate Job Prep',
@@ -1926,6 +2249,7 @@ class LocalDbService {
       summary: {
         total_english_words: totalEnglish,
         total_bangla_words: totalBangla,
+        total_custom_topics: customTopics.length,
         total_mistakes: db.mistake_bank?.length || 0,
         total_study_subjects: db.study_progress?.length || 0,
         total_study_resources: db.study_resources?.length || 0,
@@ -1953,6 +2277,9 @@ class LocalDbService {
         shobdartha: clone(db.shobdartha || []),
         shobdjor: clone(db.shobdjor || []),
         probad_probochon: clone(db.probad_probochon || []),
+        custom_vocab_topics: clone(customTopics),
+        custom_vocab_entries: clone(customEntries),
+        hidden_vocab_topics: clone(db.hidden_vocab_topics || []),
         exam_history: clone(db.exam_history || []),
         mistake_bank: clone(db.mistake_bank || []),
         study_progress: clone(db.study_progress || []),
@@ -2045,6 +2372,18 @@ class LocalDbService {
             ? clone(incoming.syllabuses)
             : clone(DEFAULT_SYLLABUSES);
           stats.syllabuses = db.syllabuses.length;
+
+          db.custom_vocab_topics = Array.isArray(incoming.custom_vocab_topics)
+            ? clone(incoming.custom_vocab_topics)
+            : [];
+          db.custom_vocab_entries =
+            incoming.custom_vocab_entries && typeof incoming.custom_vocab_entries === 'object' && !Array.isArray(incoming.custom_vocab_entries)
+              ? clone(incoming.custom_vocab_entries)
+              : {};
+          db.hidden_vocab_topics = Array.isArray(incoming.hidden_vocab_topics)
+            ? clone(incoming.hidden_vocab_topics)
+            : [];
+          stats.custom_vocab_topics = db.custom_vocab_topics.length;
         } else {
           for (const table of ALL_VOCAB_TABLES) {
             stats[table] = 0;
@@ -2201,10 +2540,39 @@ class LocalDbService {
             }
           }
 
+          if (!Array.isArray(db.custom_vocab_topics)) db.custom_vocab_topics = [];
+          if (!db.custom_vocab_entries || typeof db.custom_vocab_entries !== 'object') db.custom_vocab_entries = {};
+          if (!Array.isArray(db.hidden_vocab_topics)) db.hidden_vocab_topics = [];
+
+          for (const inTopic of (incoming.custom_vocab_topics || []) as VocabTopicMeta[]) {
+            if (!db.custom_vocab_topics.some(t => t.id === inTopic.id)) {
+              db.custom_vocab_topics.push(clone(inTopic));
+            }
+            const inEntries = Array.isArray(incoming.custom_vocab_entries?.[inTopic.id])
+              ? incoming.custom_vocab_entries[inTopic.id]
+              : [];
+            if (!Array.isArray(db.custom_vocab_entries[inTopic.id])) {
+              db.custom_vocab_entries[inTopic.id] = [];
+            }
+            const currentEntries = db.custom_vocab_entries[inTopic.id];
+            for (const item of inEntries) {
+              const isDup = currentEntries.some(
+                c => String(c.word || '').trim().toLowerCase() === String(item.word || '').trim().toLowerCase()
+              );
+              if (!isDup) {
+                const nextId = currentEntries.length > 0 ? Math.max(...currentEntries.map(i => i.id || 0)) + 1 : 1;
+                currentEntries.push({ ...clone(item), id: nextId });
+              }
+            }
+          }
+          if (Array.isArray(incoming.hidden_vocab_topics)) {
+            db.hidden_vocab_topics = Array.from(new Set([...db.hidden_vocab_topics, ...incoming.hidden_vocab_topics]));
+          }
         }
 
         await this.persistDb(db, true, false);
         backupTracker.markRestored();
+        this.emitTopicsUpdated();
         return { success: true, stats, message: 'Backup imported successfully.' };
       } catch (e: any) {
         return { success: false, stats: null, message: e.message || 'Unknown import error' };

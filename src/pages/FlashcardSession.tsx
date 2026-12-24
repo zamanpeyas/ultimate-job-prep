@@ -13,6 +13,8 @@ import {
   HelpCircle
 } from 'lucide-react';
 import api from '../api';
+import { VOCAB_TOPICS_UPDATED_EVENT } from '../data/defaultSeedData';
+import { VocabTopicMeta } from '../types';
 
 interface FlashcardSessionProps {
   onBack: () => void;
@@ -42,45 +44,42 @@ export default function FlashcardSession({ onBack, showToast }: FlashcardSession
   const [knownCount, setKnownCount] = useState(0);
   const [unknownCount, setUnknownCount] = useState(0);
 
-  const sectionsConfig = [
-    { id: 'root-words', label: 'English: Root Words', isBangla: false },
-    { id: 'general-words', label: 'English: General Words', isBangla: false },
-    { id: 'word-smart-1', label: 'English: Word Smart 1', isBangla: false },
-    { id: 'word-smart-2', label: 'English: Word Smart 2', isBangla: false },
-    { id: 'one-word-sub', label: 'English: One Word Sub', isBangla: false },
-    { id: 'phrases-idioms', label: 'English: Phrases & Idioms', isBangla: false },
-    { id: 'numbers', label: 'English: Number (Singular/Plural)', isBangla: false },
-    { id: 'gender', label: 'English: Gender (Masc/Fem)', isBangla: false },
-    { id: 'bank-vocab', label: 'English: Bank Vocab', isBangla: false },
-    { id: 'news-vocab', label: 'English: News Vocab', isBangla: false },
-    { id: 'bakko-sankochan', label: 'বাংলা: বাক্য সংকোচন', isBangla: true },
-    { id: 'bagdhara', label: 'বাংলা: বাগধারা', isBangla: true },
-    { id: 'samartha-shabd', label: 'বাংলা: সমার্থক শব্দ', isBangla: true },
-    { id: 'biporit-shabd', label: 'বাংলা: বিপরীত শব্দ', isBangla: true },
-    { id: 'poribhasha', label: 'বাংলা: পারিভাষিক শব্দ', isBangla: true },
-    { id: 'shobdartha', label: 'বাংলা: শব্দার্থ', isBangla: true },
-    { id: 'shobdjor', label: 'বাংলা: শব্দজোড়', isBangla: true },
-    { id: 'probad-probochon', label: 'বাংলা: প্রবাদ-প্রবচন', isBangla: true }
-  ];
+  const [topics, setTopics] = useState<VocabTopicMeta[]>([]);
 
-  // Fetch counts to display on setup
-  useEffect(() => {
-    const fetchCounts = async () => {
-      try {
-        const overview = await api.getSectionsOverview();
-        const counts: Record<string, number> = {};
-        const defaults: Record<string, boolean> = {};
-        for (const item of overview) {
-          counts[item.section] = item.count;
-          defaults[item.section] = item.count > 0; // Default select if contains words
-        }
-        setAvailableCounts(counts);
-        setSelectedSections(defaults);
-      } catch (e) {
-        showToast('Failed to load sections metadata.', 'error');
+  const sectionsConfig = topics.map(t => ({
+    id: t.id,
+    label: t.isBangla ? `বাংলা: ${t.label}` : `English: ${t.label}`,
+    isBangla: t.isBangla,
+    isCustom: t.isCustom,
+    layout: t.layout
+  }));
+
+  // Fetch topics & counts to display on setup
+  const fetchCounts = async () => {
+    try {
+      const [topicList, overview] = await Promise.all([
+        api.getVocabTopics(),
+        api.getSectionsOverview()
+      ]);
+      setTopics(topicList);
+      const counts: Record<string, number> = {};
+      const defaults: Record<string, boolean> = {};
+      for (const item of overview) {
+        counts[item.section] = item.count;
+        defaults[item.section] = item.count > 0;
       }
-    };
+      setAvailableCounts(counts);
+      setSelectedSections(defaults);
+    } catch (e) {
+      showToast('Failed to load sections metadata.', 'error');
+    }
+  };
+
+  useEffect(() => {
     fetchCounts();
+    const handler = () => fetchCounts();
+    window.addEventListener(VOCAB_TOPICS_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(VOCAB_TOPICS_UPDATED_EVENT, handler);
   }, []);
 
   const totalSelectedEntries = Object.entries(selectedSections)
@@ -110,12 +109,52 @@ export default function FlashcardSession({ onBack, showToast }: FlashcardSession
 
       // Fetch all entries from the active sections
       for (const section of activeSections) {
-        const isBang = ['bakko-sankochan', 'bagdhara', 'samartha-shabd', 'biporit-shabd', 'poribhasha', 'shobdartha', 'shobdjor', 'probad-probochon'].includes(section);
-        const res = await api.getSectionData<any>(isBang ? 'bangla' : 'english', section, { limit: 200 });
+        const topicMeta = topics.find(t => t.id === section);
+        const isBang = topicMeta ? topicMeta.isBangla : ['bakko-sankochan', 'bagdhara', 'samartha-shabd', 'biporit-shabd', 'poribhasha', 'shobdartha', 'shobdjor', 'probad-probochon'].includes(section);
+        const fetchLimit = Math.max(200, availableCounts[section] || 200);
+        const res = await api.getSectionData<any>(isBang ? 'bangla' : 'english', section, { limit: fetchLimit });
         
         for (const item of res.data) {
           let front = '';
           let backHtml: React.ReactNode = null;
+
+          if (topicMeta?.isCustom && topicMeta.layout === 'word') {
+            front = item.word;
+            backHtml = (
+              <div className="space-y-4">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400">Meaning</span>
+                  <p className={`text-xl font-bold text-slate-800 ${isBang ? 'bengali-text' : ''}`}>{item.bangla_meaning || item.meaning}</p>
+                </div>
+                {item.english_definition && (
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Definition</span>
+                    <p className="text-xs text-text-secondary mt-0.5">{item.english_definition}</p>
+                  </div>
+                )}
+                {item.example_sentence && (
+                  <div className="p-3 bg-secondary/30 rounded-xl border border-secondary/50">
+                    <span className="text-[10px] uppercase font-bold text-primary block mb-0.5">Example</span>
+                    <p className="text-xs italic text-text-primary">"{item.example_sentence}"</p>
+                  </div>
+                )}
+              </div>
+            );
+            generatedCards.push({ id: item.id, section, front, backHtml });
+            continue;
+          }
+
+          if (topicMeta?.isCustom && topicMeta.layout === 'pair') {
+            front = item.word;
+            backHtml = (
+              <div className="space-y-2 py-4">
+                <span className="text-xs text-text-secondary uppercase tracking-wider block mb-1">Meaning</span>
+                <p className={`text-lg font-bold text-slate-800 ${isBang ? 'bengali-text' : ''}`}>{item.meaning || item.bangla_meaning}</p>
+              </div>
+            );
+            generatedCards.push({ id: item.id, section, front, backHtml });
+            continue;
+          }
 
           switch (section) {
             case 'general-words':

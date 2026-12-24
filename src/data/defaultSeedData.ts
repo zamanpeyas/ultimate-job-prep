@@ -18,9 +18,12 @@ import {
   SubjectProgress,
   StudyResource,
   DailyTarget,
-  ExamSyllabus
+  ExamSyllabus,
+  VocabTopicMeta
 } from '../types';
 import { DEFAULT_SYLLABUSES } from './defaultSyllabuses';
+
+export const VOCAB_TOPICS_UPDATED_EVENT = 'vocab-topics-updated';
 
 export interface DatabaseSchema {
   root_words: RootWord[];
@@ -41,6 +44,9 @@ export interface DatabaseSchema {
   shobdartha: Shobdartha[];
   shobdjor: Shobdjor[];
   probad_probochon: ProbadProbochon[];
+  custom_vocab_topics: VocabTopicMeta[];
+  custom_vocab_entries: Record<string, any[]>;
+  hidden_vocab_topics: string[];
   exam_history: ExamHistory[];
   mistake_bank: MistakeBankEntry[];
   study_progress: SubjectProgress[];
@@ -116,6 +122,27 @@ export const BANGLA_TABLES: VocabTableName[] = [
 ];
 
 export const ALL_VOCAB_TABLES: VocabTableName[] = [...ENGLISH_TABLES, ...BANGLA_TABLES];
+
+export const BUILTIN_VOCAB_TOPICS: VocabTopicMeta[] = [
+  { id: 'root-words', label: 'Root Words', isBangla: false, layout: 'builtin', isCustom: false, table: 'root_words' },
+  { id: 'general-words', label: 'General Words', isBangla: false, layout: 'builtin', isCustom: false, table: 'general_words' },
+  { id: 'word-smart-1', label: 'Word Smart 1', isBangla: false, layout: 'builtin', isCustom: false, table: 'word_smart_1' },
+  { id: 'word-smart-2', label: 'Word Smart 2', isBangla: false, layout: 'builtin', isCustom: false, table: 'word_smart_2' },
+  { id: 'one-word-sub', label: 'One Word Substitution', isBangla: false, layout: 'builtin', isCustom: false, table: 'one_word_substitution' },
+  { id: 'phrases-idioms', label: 'Phrases & Idioms', isBangla: false, layout: 'builtin', isCustom: false, table: 'phrases_idioms' },
+  { id: 'numbers', label: 'Number', isBangla: false, layout: 'builtin', isCustom: false, table: 'numbers' },
+  { id: 'gender', label: 'Gender', isBangla: false, layout: 'builtin', isCustom: false, table: 'gender' },
+  { id: 'bank-vocab', label: 'Bank Vocab', isBangla: false, layout: 'builtin', isCustom: false, table: 'bank_vocab' },
+  { id: 'news-vocab', label: 'News Vocab', isBangla: false, layout: 'builtin', isCustom: false, table: 'news_vocab' },
+  { id: 'bakko-sankochan', label: 'বাক্য সংকোচন', isBangla: true, layout: 'builtin', isCustom: false, table: 'bakko_sankochan' },
+  { id: 'bagdhara', label: 'বাগধারা', isBangla: true, layout: 'builtin', isCustom: false, table: 'bagdhara' },
+  { id: 'samartha-shabd', label: 'সমার্থক শব্দ', isBangla: true, layout: 'builtin', isCustom: false, table: 'samartha_shabd' },
+  { id: 'biporit-shabd', label: 'বিপরীত শব্দ', isBangla: true, layout: 'builtin', isCustom: false, table: 'biporit_shabd' },
+  { id: 'poribhasha', label: 'পারিভাষিক শব্দ', isBangla: true, layout: 'builtin', isCustom: false, table: 'poribhasha' },
+  { id: 'shobdartha', label: 'শব্দার্থ', isBangla: true, layout: 'builtin', isCustom: false, table: 'shobdartha' },
+  { id: 'shobdjor', label: 'শব্দজোড়', isBangla: true, layout: 'builtin', isCustom: false, table: 'shobdjor' },
+  { id: 'probad-probochon', label: 'প্রবাদ-প্রবচন', isBangla: true, layout: 'builtin', isCustom: false, table: 'probad_probochon' }
+];
 
 export const DEFAULT_STUDY_PROGRESS: SubjectProgress[] = [
   {
@@ -1009,6 +1036,9 @@ export function createSeedDatabase(): DatabaseSchema {
         updated_at: ts
       }
     ],
+    custom_vocab_topics: [],
+    custom_vocab_entries: {},
+    hidden_vocab_topics: [],
     exam_history: [],
     mistake_bank: [],
     study_progress: JSON.parse(JSON.stringify(DEFAULT_STUDY_PROGRESS)),
@@ -1049,6 +1079,9 @@ export function createEmptyDatabase(): DatabaseSchema {
     shobdartha: [],
     shobdjor: [],
     probad_probochon: [],
+    custom_vocab_topics: [],
+    custom_vocab_entries: {},
+    hidden_vocab_topics: [],
     exam_history: [],
     mistake_bank: [],
     study_progress: createEmptyStudyProgress(),

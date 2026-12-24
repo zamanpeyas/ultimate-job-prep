@@ -11,7 +11,8 @@ import {
   ShieldAlert,
   Search,
   Bookmark,
-  X
+  X,
+  Plus
 } from 'lucide-react';
 import {
   AreaChart,
@@ -25,6 +26,8 @@ import api from '../api';
 import { pyqStorage } from '../services/pyqStorage';
 import { backupTracker, BACKUP_META_EVENT } from '../services/backupTracker';
 import { downloadFullAppBackup } from '../services/backupActions';
+import { VOCAB_TOPICS_UPDATED_EVENT } from '../data/defaultSeedData';
+import ManageVocabTopicModal from '../components/ManageVocabTopicModal';
 import {
   AnalyticsSummary,
   SectionOverview,
@@ -80,6 +83,7 @@ export default function Dashboard({
 
   const [vocabFilter, setVocabFilter] = useState<'all' | 'english' | 'bangla'>('all');
   const [vocabSearch, setVocabSearch] = useState('');
+  const [showAddTopicModal, setShowAddTopicModal] = useState(false);
 
   const [backupStatus, setBackupStatus] = useState<BackupReminderStatus>(() => backupTracker.getStatus());
   const [exportingBackup, setExportingBackup] = useState(false);
@@ -145,9 +149,12 @@ export default function Dashboard({
   useEffect(() => {
     fetchDashboardData();
     const syncBackup = () => setBackupStatus(backupTracker.getStatus());
+    const syncTopics = () => fetchDashboardData();
     window.addEventListener(BACKUP_META_EVENT, syncBackup);
+    window.addEventListener(VOCAB_TOPICS_UPDATED_EVENT, syncTopics);
     return () => {
       window.removeEventListener(BACKUP_META_EVENT, syncBackup);
+      window.removeEventListener(VOCAB_TOPICS_UPDATED_EVENT, syncTopics);
     };
   }, []);
 
@@ -169,27 +176,33 @@ export default function Dashboard({
     setBackupStatus(backupTracker.getStatus());
   };
 
-  const handleClearTopic = async (
+  const handleDeleteTopic = async (
     e: React.MouseEvent,
     isBangla: boolean,
     sectionName: string,
-    displayName: string
+    displayName: string,
+    count: number
   ) => {
     e.stopPropagation();
-    const sectionType = isBangla ? 'bangla' : 'english';
     const confirmed = window.confirm(
-      `Are you sure you want to delete all data in "${displayName}"?\n\nThis will permanently remove all vocabulary in this topic.`
+      isBangla
+        ? `"${displayName}" টপিকটি এবং এর ${count}টি শব্দ স্থায়ীভাবে মুছে ফেলতে চান?`
+        : `Are you sure you want to delete the topic "${displayName}" and its ${count} entries?\n\nThis action cannot be undone.`
     );
     if (!confirmed) return;
 
     try {
-      const res = await api.clearTopicData(sectionType, sectionName);
+      const res = await api.deleteVocabTopic(sectionName);
       if (res.success) {
+        showToast?.(
+          isBangla ? `"${displayName}" টপিকটি মুছে ফেলা হয়েছে।` : `Topic "${displayName}" deleted.`,
+          'success'
+        );
         fetchDashboardData();
       }
     } catch (err) {
       console.error(err);
-      showToast?.('Failed to clear topic data.', 'error');
+      showToast?.('Failed to delete topic.', 'error');
     }
   };
 
@@ -753,6 +766,14 @@ export default function Dashboard({
             >
               Bangla ({banglaSectionCount})
             </button>
+            <button
+              onClick={() => setShowAddTopicModal(true)}
+              className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/10 hover:bg-primary text-primary hover:text-white border border-primary/30 transition-all cursor-pointer flex items-center gap-1"
+              title="Add custom English or Bangla topic"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Add Topic</span>
+            </button>
           </div>
         </div>
 
@@ -770,10 +791,10 @@ export default function Dashboard({
                   className="card-levitate bg-[#F7F9F4] dark:bg-[#192721] hover:bg-white dark:hover:bg-[#1E2E27] border border-border hover:border-primary/45 p-2.5 rounded-xl shadow-2xs cursor-pointer select-none flex flex-col justify-between relative group transition-colors"
                 >
                   <button
-                    onClick={(e) => handleClearTopic(e, sec.isBangla, sec.section, title)}
+                    onClick={(e) => handleDeleteTopic(e, sec.isBangla, sec.section, title, sec.count)}
                     className="absolute top-1.5 right-1.5 p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 z-10 cursor-pointer"
-                    title={`Delete all ${title} data`}
-                    aria-label={`Delete all ${title} data`}
+                    title={`Delete topic ${title}`}
+                    aria-label={`Delete topic ${title}`}
                   >
                     <Trash2 className="w-2.5 h-2.5" />
                   </button>
@@ -821,6 +842,14 @@ export default function Dashboard({
           </div>
         )}
       </section>
+
+      <ManageVocabTopicModal
+        isOpen={showAddTopicModal}
+        initialIsBangla={vocabFilter === 'bangla'}
+        onClose={() => setShowAddTopicModal(false)}
+        onCreated={() => fetchDashboardData()}
+        showToast={showToast || (() => {})}
+      />
     </div>
   );
 }
