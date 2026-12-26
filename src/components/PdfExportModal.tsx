@@ -1,6 +1,7 @@
 import React from 'react';
 import { FileText, Printer, X } from 'lucide-react';
 import peyasPortrait from '../assets/images/peyas_portrait_new_1783015892651.jpg';
+import { BUILTIN_VOCAB_TOPICS } from '../data/defaultSeedData';
 
 interface PdfExportModalProps {
   isOpen: boolean;
@@ -92,6 +93,305 @@ export default function PdfExportModal({ isOpen, onClose, exportingData }: PdfEx
   const averageAccuracy = totalExams > 0 ? accuracies.reduce((sum: number, val: number) => sum + val, 0) / totalExams : 0;
   const totalAttempted = examHistory.reduce((sum: number, h: any) => sum + h.total_questions, 0);
   const lastExamDate = totalExams > 0 ? new Date(examHistory[0].exam_date).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Never';
+
+  const toBanglaDigits = (value: number | string) =>
+    String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+
+  const hiddenTopics = new Set<string>(exportingData.hidden_vocab_topics || []);
+  const topicOverrides: Record<string, string> =
+    exportingData.vocab_topic_overrides && typeof exportingData.vocab_topic_overrides === 'object'
+      ? exportingData.vocab_topic_overrides
+      : {};
+  const activeBuiltIns = BUILTIN_VOCAB_TOPICS
+    .filter((t) => !hiddenTopics.has(t.id))
+    .map((t) => ({
+      ...t,
+      label: topicOverrides[t.id] && String(topicOverrides[t.id]).trim()
+        ? String(topicOverrides[t.id]).trim()
+        : t.label
+    }));
+  const customTopics: any[] = exportingData.custom_vocab_topics || [];
+
+  const englishTopics: any[] = [
+    ...activeBuiltIns.filter((t) => !t.isBangla),
+    ...customTopics.filter((t) => !t.isBangla).map((t) => ({ ...t, isCustom: true }))
+  ];
+
+  const banglaTopics: any[] = [
+    ...activeBuiltIns.filter((t) => t.isBangla),
+    ...customTopics.filter((t) => t.isBangla).map((t) => ({ ...t, isCustom: true }))
+  ];
+
+  const getTopicEntries = (topic: any): any[] => {
+    if (topic.isCustom) {
+      return exportingData.custom_vocab_entries?.[topic.id] || [];
+    }
+    return exportingData[topic.table] || [];
+  };
+
+  const getEnglishUnit = (topic: any) =>
+    topic.isCustom || topic.id === 'numbers' || topic.id === 'gender' ? 'terms' : 'words';
+
+  const renderTopicSection = (topic: any, serialNumber: number) => {
+    const entries = getTopicEntries(topic);
+    const isBang = Boolean(topic.isBangla);
+    const sectionTitle = isBang
+      ? `${toBanglaDigits(serialNumber)}. ${topic.label}`
+      : `${serialNumber}. ${topic.label}`;
+
+    if (topic.isCustom) {
+      const isWord = topic.layout === 'word';
+      return (
+        <div key={topic.id} className="print-page-break-before p-4 md:p-8 space-y-6">
+          <div className="border-b border-slate-200 pb-2">
+            <h2 className={`text-xl font-bold text-slate-900 ${isBang ? 'bengali-text' : 'font-serif'}`}>
+              {sectionTitle}
+            </h2>
+            <p className={`text-[11px] text-slate-500 mt-0.5 ${isBang ? 'bengali-text' : 'font-mono'}`}>
+              {isBang
+                ? `কাস্টম বাংলা টপিক • মোট: ${toBanglaDigits(entries.length)}টি`
+                : `Custom English Topic • Total: ${entries.length}`}
+            </p>
+          </div>
+          {entries.length > 0 ? (
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
+                    <th className={`p-2 border border-slate-200 w-12 text-center ${isBang ? 'bengali-text' : ''}`}>{isBang ? 'ক্রম' : '#'}</th>
+                    <th className={`p-2 border border-slate-200 ${isBang ? 'bengali-text' : ''}`}>{isBang ? 'শব্দ' : 'Word'}</th>
+                    <th className={`p-2 border border-slate-200 ${isBang ? 'bengali-text' : ''}`}>{isBang ? 'অর্থ' : 'Meaning'}</th>
+                    {isWord && (
+                      <>
+                        <th className={`p-2 border border-slate-200 ${isBang ? 'bengali-text' : ''}`}>{isBang ? 'সমার্থক / বিপরীত শব্দ' : 'Synonyms / Antonyms'}</th>
+                        <th className={`p-2 border border-slate-200 ${isBang ? 'bengali-text' : ''}`}>{isBang ? 'উদাহরণ' : 'Example'}</th>
+                      </>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {entries.map((item: any, idx: number) => (
+                    <tr key={idx} className="hover:bg-slate-50/50">
+                      <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
+                      <td className={`p-2 border border-slate-200 font-bold text-slate-950 ${isBang ? 'bengali-text' : ''}`}>
+                        {item.word}
+                      </td>
+                      <td className={`p-2 border border-slate-200 text-slate-800 ${isBang ? 'bengali-text' : ''}`}>
+                        {item.bangla_meaning || item.meaning || '—'}
+                      </td>
+                      {isWord && (
+                        <>
+                          <td className={`p-2 border border-slate-200 text-slate-700 ${isBang ? 'bengali-text' : ''}`}>
+                            {Array.isArray(item.synonyms) && item.synonyms.length > 0 ? `${isBang ? 'সমার্থক' : 'SYN'}: ${item.synonyms.join(', ')}` : ''}
+                            {Array.isArray(item.antonyms) && item.antonyms.length > 0 ? ` ${item.synonyms?.length ? '| ' : ''}${isBang ? 'বিপরীত' : 'ANT'}: ${item.antonyms.join(', ')}` : ''}
+                            {(!item.synonyms?.length && !item.antonyms?.length) ? '—' : ''}
+                          </td>
+                          <td className={`p-2 border border-slate-200 text-slate-700 italic ${isBang ? 'bengali-text' : ''}`}>
+                            {item.example_sentence || '—'}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className={`text-xs text-slate-400 italic ${isBang ? 'bengali-text' : ''}`}>
+              {isBang ? 'এই অংশে এখনো কোনো তথ্য যোগ করা হয়নি।' : 'No entries in this section yet.'}
+            </p>
+          )}
+        </div>
+      );
+    }
+
+    if (isBang) {
+      const banglaMeta: Record<string, { col1: string; col2: string; val1: (i: any) => React.ReactNode; val2: (i: any) => React.ReactNode; plainCol1?: boolean; minWidth?: string }> = {
+        'bakko-sankochan': { col1: 'বাক্যাংশ', col2: 'এক কথায় প্রকাশ', val1: (i) => i.clause, val2: (i) => i.word },
+        bagdhara: { col1: 'বাগধারা', col2: 'অর্থ', val1: (i) => i.phrase, val2: (i) => i.meaning },
+        'samartha-shabd': { col1: 'মূল শব্দ', col2: 'সমার্থক শব্দ', val1: (i) => i.root_word, val2: (i) => (Array.isArray(i.synonyms) ? i.synonyms.join(', ') : i.synonyms), minWidth: 'min-w-[400px]' },
+        'biporit-shabd': { col1: 'মূল শব্দ', col2: 'বিপরীত শব্দ', val1: (i) => i.root_word, val2: (i) => i.antonym },
+        poribhasha: { col1: 'ইংরেজি শব্দ', col2: 'বাংলা পরিভাষা', val1: (i) => i.term, val2: (i) => i.meaning, plainCol1: true },
+        shobdartha: { col1: 'শব্দ', col2: 'অর্থ', val1: (i) => i.word, val2: (i) => i.meaning },
+        shobdjor: { col1: 'শব্দ', col2: 'অর্থ', val1: (i) => i.word, val2: (i) => i.paired_word },
+        'probad-probochon': { col1: 'প্রবাদ-প্রবচন', col2: 'অর্থ', val1: (i) => i.proverb, val2: (i) => i.meaning }
+      };
+      const cfg = banglaMeta[topic.id];
+      if (!cfg) return null;
+
+      return (
+        <div key={topic.id} className="print-page-break-before p-4 md:p-8 space-y-6">
+          <div className="border-b border-slate-200 pb-2">
+            <h2 className="text-xl font-bold text-slate-900 bengali-text">{sectionTitle}</h2>
+            <p className="text-[11px] text-slate-500 mt-0.5 bengali-text">মোট: {toBanglaDigits(entries.length)}টি</p>
+          </div>
+          {entries.length > 0 ? (
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className={`w-full ${cfg.minWidth || 'min-w-[380px]'} print:min-w-0 text-left text-[11px] border-collapse`}>
+                <thead>
+                  <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
+                    <th className="p-2 border border-slate-200 w-12 text-center bengali-text">ক্রম</th>
+                    <th className="p-2 border border-slate-200 bengali-text">{cfg.col1}</th>
+                    <th className="p-2 border border-slate-200 bengali-text">{cfg.col2}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {entries.map((item: any, idx: number) => (
+                    <tr key={idx} className="hover:bg-slate-50/50">
+                      <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
+                      <td className={`p-2 border border-slate-200 ${topic.id === 'bakko-sankochan' ? 'text-slate-800' : 'font-bold text-slate-950'} ${cfg.plainCol1 ? '' : 'bengali-text'}`}>
+                        {cfg.val1(item)}
+                      </td>
+                      <td className={`p-2 border border-slate-200 ${topic.id === 'bakko-sankochan' ? 'font-bold text-slate-950' : 'text-slate-800'} bengali-text`}>
+                        {cfg.val2(item)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 italic bengali-text">এই অংশে এখনো কোনো তথ্য যোগ করা হয়নি।</p>
+          )}
+        </div>
+      );
+    }
+
+    if (topic.id === 'numbers' || topic.id === 'gender') {
+      const isNumbers = topic.id === 'numbers';
+      return (
+        <div key={topic.id} className="print-page-break-before p-4 md:p-8 space-y-6">
+          <div className="border-b border-slate-200 pb-2">
+            <h2 className="text-xl font-bold text-slate-900 font-serif">{sectionTitle}</h2>
+            <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total terms: {entries.length}</p>
+          </div>
+          {entries.length > 0 ? (
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full min-w-[360px] print:min-w-0 text-left text-[11px] border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
+                    <th className="p-2 border border-slate-200 w-12 text-center">#</th>
+                    <th className="p-2 border border-slate-200">{isNumbers ? 'Singular' : 'Masculine'}</th>
+                    <th className="p-2 border border-slate-200">{isNumbers ? 'Plural' : 'Feminine'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {entries.map((item: any, idx: number) => (
+                    <tr key={idx} className="hover:bg-slate-50/50">
+                      <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
+                      <td className="p-2 border border-slate-200 font-bold text-slate-950">{isNumbers ? item.singular : item.masculine}</td>
+                      <td className="p-2 border border-slate-200 text-slate-700">{isNumbers ? item.plural : item.feminine}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
+          )}
+        </div>
+      );
+    }
+
+    if (topic.id === 'one-word-sub' || topic.id === 'phrases-idioms') {
+      const isOws = topic.id === 'one-word-sub';
+      return (
+        <div key={topic.id} className="print-page-break-before p-4 md:p-8 space-y-6">
+          <div className="border-b border-slate-200 pb-2">
+            <h2 className="text-xl font-bold text-slate-900 font-serif">{sectionTitle}</h2>
+            <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {entries.length}</p>
+          </div>
+          {entries.length > 0 ? (
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full min-w-[460px] print:min-w-0 text-left text-[11px] border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
+                    <th className="p-2 border border-slate-200 w-12 text-center">#</th>
+                    <th className="p-2 border border-slate-200">{isOws ? 'Substitution' : 'Phrase / Idiom'}</th>
+                    <th className="p-2 border border-slate-200">Bengali Meaning</th>
+                    <th className="p-2 border border-slate-200">Definition & Examples</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {entries.map((item: any, idx: number) => (
+                    <tr key={idx} className="hover:bg-slate-50/50">
+                      <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
+                      <td className="p-2 border border-slate-200 font-bold text-slate-950">{isOws ? item.substitution : item.phrase}</td>
+                      <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
+                      <td className="p-2 border border-slate-200 text-slate-600">
+                        {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
+                        {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
+          )}
+        </div>
+      );
+    }
+
+    const isRootWords = topic.id === 'root-words';
+    return (
+      <div key={topic.id} className="print-page-break-before p-4 md:p-8 space-y-6">
+        <div className="border-b border-slate-200 pb-2">
+          <h2 className="text-xl font-bold text-slate-900 font-serif">{sectionTitle}</h2>
+          <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {entries.length}</p>
+        </div>
+        {entries.length > 0 ? (
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className={`w-full ${isRootWords ? 'min-w-[560px]' : 'min-w-[540px]'} print:min-w-0 text-left text-[11px] border-collapse`}>
+              <thead>
+                <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
+                  <th className="p-2 border border-slate-200 w-12 text-center">#</th>
+                  <th className="p-2 border border-slate-200">Word</th>
+                  {isRootWords && <th className="p-2 border border-slate-200">Root</th>}
+                  <th className="p-2 border border-slate-200">Bengali Meaning</th>
+                  <th className="p-2 border border-slate-200">Synonyms / Antonyms</th>
+                  <th className="p-2 border border-slate-200">Definition & Examples</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {entries.map((item: any, idx: number) => (
+                  <tr key={idx} className="hover:bg-slate-50/50">
+                    <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
+                    <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
+                    {isRootWords && (
+                      <td className="p-2 border border-slate-200 font-mono text-primary font-bold uppercase">{item.root || '—'}</td>
+                    )}
+                    <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
+                    <td className="p-2 border border-slate-200 font-medium space-y-1">
+                      {item.synonyms && item.synonyms.length > 0 && (
+                        <div>
+                          <span className="font-bold text-[9px] text-emerald-700 bg-emerald-50 px-1 rounded mr-1">SYN</span>
+                          <span>{item.synonyms.join(', ')}</span>
+                        </div>
+                      )}
+                      {item.antonyms && item.antonyms.length > 0 && (
+                        <div>
+                          <span className="font-bold text-[9px] text-rose-700 bg-rose-50 px-1 rounded mr-1">ANT</span>
+                          <span>{item.antonyms.join(', ')}</span>
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-2 border border-slate-200 text-slate-600">
+                      {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
+                      {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex flex-col print:p-0 print:bg-transparent print:backdrop-blur-none print:static print:z-0">
@@ -197,99 +497,31 @@ export default function PdfExportModal({ isOpen, onClose, exportingData }: PdfEx
                     English Sections
                   </h3>
                   <div className="space-y-2.5 text-xs text-slate-700 font-medium">
-                    <div className="flex justify-between items-center">
-                      <span>1. Root Words</span>
-                      <span className="font-mono text-slate-500">{exportingData.root_words?.length || 0} words</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>2. General Words</span>
-                      <span className="font-mono text-slate-500">{exportingData.general_words?.length || 0} words</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>3. One Word Substitution</span>
-                      <span className="font-mono text-slate-500">{exportingData.one_word_substitution?.length || 0} words</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>4. Phrases & Idioms</span>
-                      <span className="font-mono text-slate-500">{exportingData.phrases_idioms?.length || 0} words</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>5. Numbers</span>
-                      <span className="font-mono text-slate-500">{exportingData.numbers?.length || 0} terms</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>6. Gender</span>
-                      <span className="font-mono text-slate-500">{exportingData.gender?.length || 0} terms</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>7. Bank Vocab</span>
-                      <span className="font-mono text-slate-500">{exportingData.bank_vocab?.length || 0} words</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>8. News Vocab</span>
-                      <span className="font-mono text-slate-500">{exportingData.news_vocab?.length || 0} words</span>
-                    </div>
-                    {(exportingData.custom_vocab_topics || [])
-                      .filter((t: any) => !t.isBangla)
-                      .map((t: any, idx: number) => (
-                        <div key={t.id} className="flex justify-between items-center">
-                          <span>{9 + idx}. {t.label}</span>
-                          <span className="font-mono text-slate-500">
-                            {exportingData.custom_vocab_entries?.[t.id]?.length || 0} terms
-                          </span>
-                        </div>
-                      ))}
+                    {englishTopics.map((topic, idx) => (
+                      <div key={topic.id} className="flex justify-between items-center">
+                        <span>{idx + 1}. {topic.label}</span>
+                        <span className="font-mono text-slate-500">
+                          {getTopicEntries(topic).length} {getEnglishUnit(topic)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
                 {/* Bangla Summary */}
                 <div className="space-y-3 bg-slate-50/50 p-6 rounded-2xl border border-slate-100">
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-teal-700 border-b border-teal-100 pb-1.5">
-                    Bengali Sections
+                  <h3 className="text-xs font-bold tracking-wider text-teal-700 border-b border-teal-100 pb-1.5 bengali-text">
+                    বাংলা অংশ
                   </h3>
                   <div className="space-y-2.5 text-xs text-slate-700 font-medium bengali-text">
-                    <div className="flex justify-between items-center">
-                      <span>১. বাক্য সংকোচন</span>
-                      <span className="font-mono text-slate-500">{exportingData.bakko_sankochan?.length || 0} entries</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>২. বাগধারা</span>
-                      <span className="font-mono text-slate-500">{exportingData.bagdhara?.length || 0} entries</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>৩. সমার্থক শব্দ</span>
-                      <span className="font-mono text-slate-500">{exportingData.samartha_shabd?.length || 0} entries</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>৪. বিপরীত শব্দ</span>
-                      <span className="font-mono text-slate-500">{exportingData.biporit_shabd?.length || 0} entries</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>৫. পারিভাষিক শব্দ</span>
-                      <span className="font-mono text-slate-500">{exportingData.poribhasha?.length || 0} entries</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>৬. শব্দার্থ</span>
-                      <span className="font-mono text-slate-500">{exportingData.shobdartha?.length || 0} entries</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>৭. শব্দজোড়</span>
-                      <span className="font-mono text-slate-500">{exportingData.shobdjor?.length || 0} entries</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span>৮. প্রবাদ-প্রবচন</span>
-                      <span className="font-mono text-slate-500">{exportingData.probad_probochon?.length || 0} entries</span>
-                    </div>
-                    {(exportingData.custom_vocab_topics || [])
-                      .filter((t: any) => t.isBangla)
-                      .map((t: any, idx: number) => (
-                        <div key={t.id} className="flex justify-between items-center">
-                          <span>{9 + idx}. {t.label}</span>
-                          <span className="font-mono text-slate-500">
-                            {exportingData.custom_vocab_entries?.[t.id]?.length || 0} entries
-                          </span>
-                        </div>
-                      ))}
+                    {banglaTopics.map((topic, idx) => (
+                      <div key={topic.id} className="flex justify-between items-center">
+                        <span>{toBanglaDigits(idx + 1)}. {topic.label}</span>
+                        <span className="text-slate-500">
+                          {toBanglaDigits(getTopicEntries(topic).length)}টি
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -358,732 +590,9 @@ export default function PdfExportModal({ isOpen, onClose, exportingData }: PdfEx
             </div>
           </div>
 
-          {/* Tables Section by Section */}
-          {/* 1. Root Words */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 font-serif">1. Root Words</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {exportingData.root_words?.length || 0}</p>
-            </div>
-            {exportingData.root_words && exportingData.root_words.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[560px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Word</th>
-                      <th className="p-2 border border-slate-200">Root</th>
-                      <th className="p-2 border border-slate-200">Bengali Meaning</th>
-                      <th className="p-2 border border-slate-200">Synonyms / Antonyms</th>
-                      <th className="p-2 border border-slate-200">Definition & Examples</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.root_words.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
-                        <td className="p-2 border border-slate-200 font-mono text-primary font-bold uppercase">{item.root || '—'}</td>
-                        <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
-                        <td className="p-2 border border-slate-200 font-medium space-y-1">
-                          {item.synonyms && item.synonyms.length > 0 && (
-                            <div>
-                              <span className="font-bold text-[9px] text-emerald-700 bg-emerald-50 px-1 rounded mr-1">SYN</span>
-                              <span>{item.synonyms.join(', ')}</span>
-                            </div>
-                          )}
-                          {item.antonyms && item.antonyms.length > 0 && (
-                            <div>
-                              <span className="font-bold text-[9px] text-rose-700 bg-rose-50 px-1 rounded mr-1">ANT</span>
-                              <span>{item.antonyms.join(', ')}</span>
-                            </div>
-                          )}
-                        </td>
-                        <td className="p-2 border border-slate-200 text-slate-600">
-                          {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
-                          {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 2. General Words */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 font-serif">2. General Words</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {exportingData.general_words?.length || 0}</p>
-            </div>
-            {exportingData.general_words && exportingData.general_words.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[540px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Word</th>
-                      <th className="p-2 border border-slate-200">Bengali Meaning</th>
-                      <th className="p-2 border border-slate-200">Synonyms / Antonyms</th>
-                      <th className="p-2 border border-slate-200">Definition & Examples</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.general_words.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
-                        <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
-                        <td className="p-2 border border-slate-200 font-medium space-y-1">
-                          {item.synonyms && item.synonyms.length > 0 && (
-                            <div>
-                              <span className="font-bold text-[9px] text-emerald-700 bg-emerald-50 px-1 rounded mr-1">SYN</span>
-                              <span>{item.synonyms.join(', ')}</span>
-                            </div>
-                          )}
-                          {item.antonyms && item.antonyms.length > 0 && (
-                            <div>
-                              <span className="font-bold text-[9px] text-rose-700 bg-rose-50 px-1 rounded mr-1">ANT</span>
-                              <span>{item.antonyms.join(', ')}</span>
-                            </div>
-                          )}
-                        </td>
-                        <td className="p-2 border border-slate-200 text-slate-600">
-                          {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
-                          {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* Word Smart 1 */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 font-serif">Word Smart 1</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {exportingData.word_smart_1?.length || 0}</p>
-            </div>
-            {exportingData.word_smart_1 && exportingData.word_smart_1.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[540px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Word</th>
-                      <th className="p-2 border border-slate-200">Bengali Meaning</th>
-                      <th className="p-2 border border-slate-200">Synonyms / Antonyms</th>
-                      <th className="p-2 border border-slate-200">Definition & Examples</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.word_smart_1.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
-                        <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
-                        <td className="p-2 border border-slate-200 font-medium space-y-1">
-                          {item.synonyms && item.synonyms.length > 0 && (
-                            <div>
-                              <span className="font-bold text-[9px] text-emerald-700 bg-emerald-50 px-1 rounded mr-1">SYN</span>
-                              <span>{item.synonyms.join(', ')}</span>
-                            </div>
-                          )}
-                          {item.antonyms && item.antonyms.length > 0 && (
-                            <div>
-                              <span className="font-bold text-[9px] text-rose-700 bg-rose-50 px-1 rounded mr-1">ANT</span>
-                              <span>{item.antonyms.join(', ')}</span>
-                            </div>
-                          )}
-                        </td>
-                        <td className="p-2 border border-slate-200 text-slate-600">
-                          {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
-                          {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* Word Smart 2 */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 font-serif">Word Smart 2</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {exportingData.word_smart_2?.length || 0}</p>
-            </div>
-            {exportingData.word_smart_2 && exportingData.word_smart_2.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[540px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Word</th>
-                      <th className="p-2 border border-slate-200">Bengali Meaning</th>
-                      <th className="p-2 border border-slate-200">Synonyms / Antonyms</th>
-                      <th className="p-2 border border-slate-200">Definition & Examples</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.word_smart_2.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
-                        <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
-                        <td className="p-2 border border-slate-200 font-medium space-y-1">
-                          {item.synonyms && item.synonyms.length > 0 && (
-                            <div>
-                              <span className="font-bold text-[9px] text-emerald-700 bg-emerald-50 px-1 rounded mr-1">SYN</span>
-                              <span>{item.synonyms.join(', ')}</span>
-                            </div>
-                          )}
-                          {item.antonyms && item.antonyms.length > 0 && (
-                            <div>
-                              <span className="font-bold text-[9px] text-rose-700 bg-rose-50 px-1 rounded mr-1">ANT</span>
-                              <span>{item.antonyms.join(', ')}</span>
-                            </div>
-                          )}
-                        </td>
-                        <td className="p-2 border border-slate-200 text-slate-600">
-                          {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
-                          {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {[
-            { title: 'Bank Vocab', list: exportingData.bank_vocab },
-            { title: 'News Vocab', list: exportingData.news_vocab }
-          ].map((vocabSec) => (
-            <div key={vocabSec.title} className="print-page-break-before p-4 md:p-8 space-y-6">
-              <div className="border-b border-slate-200 pb-2">
-                <h2 className="text-xl font-bold text-slate-900 font-serif">{vocabSec.title}</h2>
-                <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {vocabSec.list?.length || 0}</p>
-              </div>
-              {vocabSec.list && vocabSec.list.length > 0 ? (
-                <div className="overflow-x-auto print:overflow-visible">
-                  <table className="w-full min-w-[540px] print:min-w-0 text-left text-[11px] border-collapse">
-                    <thead>
-                      <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                        <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                        <th className="p-2 border border-slate-200">Word</th>
-                        <th className="p-2 border border-slate-200">Bengali Meaning</th>
-                        <th className="p-2 border border-slate-200">Synonyms / Antonyms</th>
-                        <th className="p-2 border border-slate-200">Definition & Examples</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {vocabSec.list.map((item: any, idx: number) => (
-                        <tr key={idx} className="hover:bg-slate-50/50">
-                          <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                          <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
-                          <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
-                          <td className="p-2 border border-slate-200 font-medium space-y-1">
-                            {item.synonyms && item.synonyms.length > 0 && (
-                              <div>
-                                <span className="font-bold text-[9px] text-emerald-700 bg-emerald-50 px-1 rounded mr-1">SYN</span>
-                                <span>{item.synonyms.join(', ')}</span>
-                              </div>
-                            )}
-                            {item.antonyms && item.antonyms.length > 0 && (
-                              <div>
-                                <span className="font-bold text-[9px] text-rose-700 bg-rose-50 px-1 rounded mr-1">ANT</span>
-                                <span>{item.antonyms.join(', ')}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="p-2 border border-slate-200 text-slate-600">
-                            {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
-                            {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-              )}
-            </div>
-          ))}
-
-          {/* 3. One Word Substitution */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 font-serif">3. One Word Substitution</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {exportingData.one_word_substitution?.length || 0}</p>
-            </div>
-            {exportingData.one_word_substitution && exportingData.one_word_substitution.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[460px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Substitution</th>
-                      <th className="p-2 border border-slate-200">Bengali Meaning</th>
-                      <th className="p-2 border border-slate-200">Definition & Examples</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.one_word_substitution.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.substitution}</td>
-                        <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
-                        <td className="p-2 border border-slate-200 text-slate-600">
-                          {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
-                          {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 4. Phrases & Idioms */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 font-serif">4. Phrases & Idioms</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total words: {exportingData.phrases_idioms?.length || 0}</p>
-            </div>
-            {exportingData.phrases_idioms && exportingData.phrases_idioms.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[460px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Phrase / Idiom</th>
-                      <th className="p-2 border border-slate-200">Bengali Meaning</th>
-                      <th className="p-2 border border-slate-200">Definition & Examples</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.phrases_idioms.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.phrase}</td>
-                        <td className="p-2 border border-slate-200 bengali-text">{item.bangla_meaning}</td>
-                        <td className="p-2 border border-slate-200 text-slate-600">
-                          {item.english_definition && <p className="mb-1">{item.english_definition}</p>}
-                          {item.example_sentence && <p className="italic text-slate-500">Ex: {item.example_sentence}</p>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 5. Numbers */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 font-serif">5. Numbers</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total terms: {exportingData.numbers?.length || 0}</p>
-            </div>
-            {exportingData.numbers && exportingData.numbers.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[360px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Singular</th>
-                      <th className="p-2 border border-slate-200">Plural</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.numbers.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.singular}</td>
-                        <td className="p-2 border border-slate-200 text-slate-700">{item.plural}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 6. Gender */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 font-serif">6. Gender</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total terms: {exportingData.gender?.length || 0}</p>
-            </div>
-            {exportingData.gender && exportingData.gender.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[360px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Masculine</th>
-                      <th className="p-2 border border-slate-200">Feminine</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.gender.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.masculine}</td>
-                        <td className="p-2 border border-slate-200 text-slate-700">{item.feminine}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 7. Sentence Contraction */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 bengali-text">১. বাক্য সংকোচন</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total: {exportingData.bakko_sankochan?.length || 0}</p>
-            </div>
-            {exportingData.bakko_sankochan && exportingData.bakko_sankochan.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Clause</th>
-                      <th className="p-2 border border-slate-200">Word</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.bakko_sankochan.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 text-slate-800">{item.clause}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 8. Idioms */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 bengali-text">২. বাগধারা</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total: {exportingData.bagdhara?.length || 0}</p>
-            </div>
-            {exportingData.bagdhara && exportingData.bagdhara.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Idiom</th>
-                      <th className="p-2 border border-slate-200">Meaning</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.bagdhara.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.phrase}</td>
-                        <td className="p-2 border border-slate-200 text-slate-800">{item.meaning}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 9. Synonyms */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 bengali-text">৩. সমার্থক শব্দ</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total: {exportingData.samartha_shabd?.length || 0}</p>
-            </div>
-            {exportingData.samartha_shabd && exportingData.samartha_shabd.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[400px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Root Word</th>
-                      <th className="p-2 border border-slate-200">Synonyms</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.samartha_shabd.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.root_word}</td>
-                        <td className="p-2 border border-slate-200 text-slate-800">
-                          {Array.isArray(item.synonyms) ? item.synonyms.join(', ') : item.synonyms}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 10. Antonyms */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 bengali-text">৪. বিপরীত শব্দ</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total: {exportingData.biporit_shabd?.length || 0}</p>
-            </div>
-            {exportingData.biporit_shabd && exportingData.biporit_shabd.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Root Word</th>
-                      <th className="p-2 border border-slate-200">Antonym</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.biporit_shabd.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.root_word}</td>
-                        <td className="p-2 border border-slate-200 text-slate-800">{item.antonym}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 11. Terminology */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 bengali-text">৫. পারিভাষিক শব্দ</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total: {exportingData.poribhasha?.length || 0}</p>
-            </div>
-            {exportingData.poribhasha && exportingData.poribhasha.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Term</th>
-                      <th className="p-2 border border-slate-200">Meaning</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.poribhasha.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.term}</td>
-                        <td className="p-2 border border-slate-200 text-slate-800">{item.meaning}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 12. Vocabulary & Meanings */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 bengali-text">৬. শব্দার্থ</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total: {exportingData.shobdartha?.length || 0}</p>
-            </div>
-            {exportingData.shobdartha && exportingData.shobdartha.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Word</th>
-                      <th className="p-2 border border-slate-200">Meaning</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.shobdartha.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
-                        <td className="p-2 border border-slate-200 text-slate-800">{item.meaning}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 13. Word Pairs */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 bengali-text">৭. শব্দজোড়</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total: {exportingData.shobdjor?.length || 0}</p>
-            </div>
-            {exportingData.shobdjor && exportingData.shobdjor.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Root Word</th>
-                      <th className="p-2 border border-slate-200">Paired Word</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.shobdjor.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950">{item.word}</td>
-                        <td className="p-2 border border-slate-200 text-slate-800">{item.paired_word}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* 14. Proverbs (প্রবাদ-প্রবচন) */}
-          <div className="print-page-break-before p-4 md:p-8 space-y-6">
-            <div className="border-b border-slate-200 pb-2">
-              <h2 className="text-xl font-bold text-slate-900 bengali-text">৮. প্রবাদ-প্রবচন</h2>
-              <p className="text-[11px] text-slate-500 font-mono mt-0.5">Total: {exportingData.probad_probochon?.length || 0}</p>
-            </div>
-            {exportingData.probad_probochon && exportingData.probad_probochon.length > 0 ? (
-              <div className="overflow-x-auto print:overflow-visible">
-                <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                      <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                      <th className="p-2 border border-slate-200">Proverb</th>
-                      <th className="p-2 border border-slate-200">Meaning</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {exportingData.probad_probochon.map((item: any, idx: number) => (
-                      <tr key={idx} className="hover:bg-slate-50/50">
-                        <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                        <td className="p-2 border border-slate-200 font-bold text-slate-950 bengali-text">{item.proverb}</td>
-                        <td className="p-2 border border-slate-200 text-slate-800 bengali-text">{item.meaning}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-            )}
-          </div>
-
-          {/* Custom User Vocabulary Topics */}
-          {(exportingData.custom_vocab_topics || []).map((topic: any) => {
-            const entries = exportingData.custom_vocab_entries?.[topic.id] || [];
-            const isWord = topic.layout === 'word';
-            return (
-              <div key={topic.id} className="print-page-break-before p-4 md:p-8 space-y-6">
-                <div className="border-b border-slate-200 pb-2">
-                  <h2 className={`text-xl font-bold text-slate-900 ${topic.isBangla ? 'bengali-text' : ''}`}>
-                    {topic.label}
-                  </h2>
-                  <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                    {topic.isBangla ? 'Custom Bangla Topic' : 'Custom English Topic'} • Total: {entries.length}
-                  </p>
-                </div>
-                {entries.length > 0 ? (
-                  <div className="overflow-x-auto print:overflow-visible">
-                    <table className="w-full min-w-[380px] print:min-w-0 text-left text-[11px] border-collapse">
-                      <thead>
-                        <tr className="bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                          <th className="p-2 border border-slate-200 w-12 text-center">#</th>
-                          <th className="p-2 border border-slate-200">Word</th>
-                          <th className="p-2 border border-slate-200">Meaning</th>
-                          {isWord && (
-                            <>
-                              <th className="p-2 border border-slate-200">Synonyms / Antonyms</th>
-                              <th className="p-2 border border-slate-200">Example</th>
-                            </>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200">
-                        {entries.map((item: any, idx: number) => (
-                          <tr key={idx} className="hover:bg-slate-50/50">
-                            <td className="p-2 border border-slate-200 text-center font-mono">{idx + 1}</td>
-                            <td className={`p-2 border border-slate-200 font-bold text-slate-950 ${topic.isBangla ? 'bengali-text' : ''}`}>
-                              {item.word}
-                            </td>
-                            <td className={`p-2 border border-slate-200 text-slate-800 ${topic.isBangla ? 'bengali-text' : ''}`}>
-                              {item.bangla_meaning || item.meaning || '—'}
-                            </td>
-                            {isWord && (
-                              <>
-                                <td className="p-2 border border-slate-200 text-slate-700">
-                                  {Array.isArray(item.synonyms) && item.synonyms.length > 0 ? `SYN: ${item.synonyms.join(', ')}` : ''}
-                                  {Array.isArray(item.antonyms) && item.antonyms.length > 0 ? ` ${item.synonyms?.length ? '| ' : ''}ANT: ${item.antonyms.join(', ')}` : ''}
-                                  {(!item.synonyms?.length && !item.antonyms?.length) ? '—' : ''}
-                                </td>
-                                <td className="p-2 border border-slate-200 text-slate-700 italic">
-                                  {item.example_sentence || '—'}
-                                </td>
-                              </>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-400 italic">No entries in this section yet.</p>
-                )}
-              </div>
-            );
-          })}
+          {/* Tables Section by Section (Exact Dashboard Order: All English then All Bangla) */}
+          {englishTopics.map((topic, idx) => renderTopicSection(topic, idx + 1))}
+          {banglaTopics.map((topic, idx) => renderTopicSection(topic, idx + 1))}
 
           {/* Progress Analytics section in PDF */}
           <div className="print-page-break-before p-4 md:p-8 space-y-8">

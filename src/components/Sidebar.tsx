@@ -11,6 +11,7 @@ import {
   Settings,
   Flame,
   FileText,
+  Edit2,
   Trash2,
   CheckSquare,
   Download,
@@ -58,6 +59,7 @@ export default function Sidebar({
   const [vocabTopics, setVocabTopics] = useState<VocabTopicMeta[]>([]);
   const [showAddTopicModal, setShowAddTopicModal] = useState(false);
   const [addTopicIsBangla, setAddTopicIsBangla] = useState(false);
+  const [editingTopic, setEditingTopic] = useState<{ id: string; label: string; isBangla: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadVocabTopics = async () => {
@@ -498,6 +500,17 @@ export default function Sidebar({
                       {sec.label}
                     </button>
                     <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingTopic({ id: sec.id, label: sec.label, isBangla: sec.isBangla });
+                      }}
+                      className="p-1 rounded-md text-slate-400 hover:text-primary hover:bg-primary/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all shrink-0 cursor-pointer"
+                      title={`Rename ${sec.label}`}
+                      aria-label={`Rename ${sec.label}`}
+                    >
+                      <Edit2 className="w-2.5 h-2.5" />
+                    </button>
+                    <button
                       onClick={(e) => handleDeleteTopic(e, sec)}
                       className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all shrink-0 cursor-pointer"
                       title={`Delete ${sec.label}`}
@@ -541,6 +554,17 @@ export default function Sidebar({
                       title={sec.label}
                     >
                       {sec.label}
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingTopic({ id: sec.id, label: sec.label, isBangla: sec.isBangla });
+                      }}
+                      className="p-1 rounded-md text-slate-400 hover:text-primary hover:bg-primary/10 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all shrink-0 cursor-pointer"
+                      title={`নাম পরিবর্তন করুন: ${sec.label}`}
+                      aria-label={`নাম পরিবর্তন করুন: ${sec.label}`}
+                    >
+                      <Edit2 className="w-2.5 h-2.5" />
                     </button>
                     <button
                       onClick={(e) => handleDeleteTopic(e, sec)}
@@ -722,9 +746,13 @@ export default function Sidebar({
       )}
 
       <ManageVocabTopicModal
-        isOpen={showAddTopicModal}
+        isOpen={showAddTopicModal || Boolean(editingTopic)}
         initialIsBangla={addTopicIsBangla}
-        onClose={() => setShowAddTopicModal(false)}
+        editingTopic={editingTopic}
+        onClose={() => {
+          setShowAddTopicModal(false);
+          setEditingTopic(null);
+        }}
         onCreated={(topic) => {
           onNavigate(`section-${topic.id}`);
         }}

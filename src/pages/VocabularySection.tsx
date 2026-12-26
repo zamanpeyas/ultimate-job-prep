@@ -18,6 +18,7 @@ import {
 import api from '../api';
 import { Pagination, VocabTopicMeta } from '../types';
 import { VOCAB_TOPICS_UPDATED_EVENT } from '../data/defaultSeedData';
+import ManageVocabTopicModal from '../components/ManageVocabTopicModal';
 
 interface VocabularySectionProps {
   sectionId: string; // e.g. root-words, general-words, samartha-shabd, or custom topic id
@@ -119,57 +120,63 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
     },
     'bakko-sankochan': {
       title: 'বাক্য সংকোচন',
-      subtitle: 'One-word substitution and clause contractions',
-      headers: ['Clause', 'Word']
+      subtitle: 'এক কথায় প্রকাশ ও বাক্য সংকোচন',
+      headers: ['বাক্যাংশ', 'এক কথায় প্রকাশ']
     },
     'bagdhara': {
       title: 'বাগধারা',
-      subtitle: 'Bengali idioms, proverbs, and meanings',
-      headers: ['Idiom', 'Meaning']
+      subtitle: 'বাংলা বাগধারা ও তার অর্থ',
+      headers: ['বাগধারা', 'অর্থ']
     },
     'samartha-shabd': {
       title: 'সমার্থক শব্দ',
-      subtitle: 'Synonyms and equivalent terms',
-      headers: ['Root Word', 'Synonyms']
+      subtitle: 'সমার্থক বা প্রতিশব্দ',
+      headers: ['মূল শব্দ', 'সমার্থক শব্দ']
     },
     'biporit-shabd': {
       title: 'বিপরীত শব্দ',
-      subtitle: 'Antonyms and opposites',
-      headers: ['Root Word', 'Antonym']
+      subtitle: 'বিপরীত শব্দ তালিকা',
+      headers: ['মূল শব্দ', 'বিপরীত শব্দ']
     },
     'poribhasha': {
       title: 'পারিভাষিক শব্দ',
-      subtitle: 'Terminology and standard expressions',
-      headers: ['Term', 'Meaning']
+      subtitle: 'ইংরেজি ও বাংলা পারিভাষিক শব্দ',
+      headers: ['ইংরেজি শব্দ', 'বাংলা পরিভাষা']
     },
     'shobdartha': {
       title: 'শব্দার্থ',
-      subtitle: 'Word definitions and vocabulary',
-      headers: ['Word', 'Meaning']
+      subtitle: 'গুরুত্বপূর্ণ শব্দ ও তার অর্থ',
+      headers: ['শব্দ', 'অর্থ']
     },
     'shobdjor': {
       title: 'শব্দজোড়',
-      subtitle: 'Homophones and word pairs',
-      headers: ['Word', 'Paired Word']
+      subtitle: 'সমোচ্চারিত শব্দ ও তার অর্থ',
+      headers: ['শব্দ', 'অর্থ']
     },
     'probad-probochon': {
       title: 'প্রবাদ-প্রবচন',
-      subtitle: 'Bengali proverbs, traditional sayings, and meanings',
-      headers: ['Proverb', 'Meaning']
+      subtitle: 'বাংলা প্রবাদ-প্রবচন ও তার অর্থ',
+      headers: ['প্রবাদ-প্রবচন', 'অর্থ']
     }
   };
 
-  const meta = sectionMeta[sectionId] || (
+  const baseMeta = sectionMeta[sectionId] || (
     topicMeta
       ? {
           title: topicMeta.label,
-          subtitle: topicMeta.subtitle || (topicMeta.isBangla ? 'Custom Bangla vocabulary section' : 'Custom English vocabulary section'),
+          subtitle: topicMeta.subtitle || (topicMeta.isBangla ? 'কাস্টম বাংলা ভোকাবুলারি টপিক' : 'Custom English vocabulary section'),
           headers: topicMeta.layout === 'pair'
-            ? ['Word', 'Meaning']
-            : ['Word', 'Bengali Meaning', 'English Definition', 'Example Sentence']
+            ? (topicMeta.isBangla ? ['শব্দ', 'অর্থ'] : ['Word', 'Meaning'])
+            : (topicMeta.isBangla
+                ? ['শব্দ', 'অর্থ', 'বিস্তারিত সংজ্ঞা', 'উদাহরণ বাক্য']
+                : ['Word', 'Bengali Meaning', 'English Definition', 'Example Sentence'])
         }
       : { title: 'Section', subtitle: 'Study Bank', headers: [] }
   );
+  const meta = {
+    ...baseMeta,
+    title: topicMeta?.label || baseMeta.title
+  };
 
   // Local State
   const [data, setData] = useState<any[]>([]);
@@ -188,6 +195,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
 
   // Delete Confirm State
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [showRenameModal, setShowRenameModal] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -538,6 +546,15 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               <h2 className={`text-lg sm:text-xl font-extrabold tracking-tight text-text-primary break-words ${isBangla ? 'bengali-text' : ''}`}>
                 {meta.title}
               </h2>
+              <button
+                type="button"
+                onClick={() => setShowRenameModal(true)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer shrink-0"
+                title={isBangla ? 'টপিকের নাম পরিবর্তন করুন' : 'Rename topic'}
+                aria-label={isBangla ? 'টপিকের নাম পরিবর্তন করুন' : 'Rename topic'}
+              >
+                <Edit2 className="w-3.5 h-3.5" />
+              </button>
               <span className="bg-primary/10 text-primary font-bold text-[10px] px-2 py-0.5 rounded-full shrink-0">
                 {pagination.total} entries
               </span>
@@ -606,13 +623,13 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                   {/* Section specific columns */}
                   {isWordStyleSection && (
                     <>
-                      <th className="p-4 cursor-pointer hover:text-text-primary" onClick={() => handleSortToggle('word')}>
-                        Word <ArrowUpDown className="w-3 h-3 inline ml-1" />
+                      <th className={`p-4 cursor-pointer hover:text-text-primary ${isBangla ? 'bengali-text' : ''}`} onClick={() => handleSortToggle('word')}>
+                        {isBangla ? 'শব্দ' : 'Word'} <ArrowUpDown className="w-3 h-3 inline ml-1" />
                       </th>
-                      <th className="p-4">Bengali Meaning</th>
-                      <th className="p-4">Synonyms / Antonyms</th>
-                      <th className="p-4">English Definition</th>
-                      <th className="p-4">Example Sentence</th>
+                      <th className={`p-4 ${isBangla ? 'bengali-text' : ''}`}>{isBangla ? 'অর্থ' : 'Bengali Meaning'}</th>
+                      <th className={`p-4 ${isBangla ? 'bengali-text' : ''}`}>{isBangla ? 'সমার্থক / বিপরীত শব্দ' : 'Synonyms / Antonyms'}</th>
+                      <th className={`p-4 ${isBangla ? 'bengali-text' : ''}`}>{isBangla ? 'বিস্তারিত সংজ্ঞা' : 'English Definition'}</th>
+                      <th className={`p-4 ${isBangla ? 'bengali-text' : ''}`}>{isBangla ? 'উদাহরণ বাক্য' : 'Example Sentence'}</th>
                     </>
                   )}
 
@@ -663,73 +680,73 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                   {/* Bangla columns */}
                   {sectionId === 'bakko-sankochan' && (
                     <>
-                      <th className="p-4 text-right pr-6 font-bold">Clause</th>
-                      <th className="p-4 font-bold">Word</th>
+                      <th className="p-4 text-right pr-6 font-bold bengali-text">বাক্যাংশ</th>
+                      <th className="p-4 font-bold bengali-text">এক কথায় প্রকাশ</th>
                     </>
                   )}
 
                   {sectionId === 'bagdhara' && (
                     <>
-                      <th className="p-4 font-bold">Idiom</th>
-                      <th className="p-4 font-bold">Meaning</th>
+                      <th className="p-4 font-bold bengali-text">বাগধারা</th>
+                      <th className="p-4 font-bold bengali-text">অর্থ</th>
                     </>
                   )}
 
                   {sectionId === 'samartha-shabd' && (
                     <>
-                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold" onClick={() => handleSortToggle('root_word')}>
-                        Root Word <ArrowUpDown className="w-3 h-3 inline ml-1" />
+                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold bengali-text" onClick={() => handleSortToggle('root_word')}>
+                        মূল শব্দ <ArrowUpDown className="w-3 h-3 inline ml-1" />
                       </th>
-                      <th className="p-4 font-bold">Synonyms</th>
+                      <th className="p-4 font-bold bengali-text">সমার্থক শব্দ</th>
                     </>
                   )}
 
                   {sectionId === 'biporit-shabd' && (
                     <>
-                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold" onClick={() => handleSortToggle('root_word')}>
-                        Root Word <ArrowUpDown className="w-3 h-3 inline ml-1" />
+                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold bengali-text" onClick={() => handleSortToggle('root_word')}>
+                        মূল শব্দ <ArrowUpDown className="w-3 h-3 inline ml-1" />
                       </th>
-                      <th className="p-4 font-bold">Antonym</th>
+                      <th className="p-4 font-bold bengali-text">বিপরীত শব্দ</th>
                     </>
                   )}
 
                   {sectionId === 'poribhasha' && (
                     <>
-                      <th className="p-4 cursor-pointer hover:text-text-primary" onClick={() => handleSortToggle('term')}>
-                        Term <ArrowUpDown className="w-3 h-3 inline ml-1" />
+                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold bengali-text" onClick={() => handleSortToggle('term')}>
+                        ইংরেজি শব্দ <ArrowUpDown className="w-3 h-3 inline ml-1" />
                       </th>
-                      <th className="p-4 font-bold">Meaning</th>
+                      <th className="p-4 font-bold bengali-text">বাংলা পরিভাষা</th>
                     </>
                   )}
 
                   {isPairStyleSection && (
                     <>
-                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold" onClick={() => handleSortToggle('word')}>
-                        Word <ArrowUpDown className="w-3 h-3 inline ml-1" />
+                      <th className={`p-4 cursor-pointer hover:text-text-primary font-bold ${isBangla ? 'bengali-text' : ''}`} onClick={() => handleSortToggle('word')}>
+                        {isBangla ? 'শব্দ' : 'Word'} <ArrowUpDown className="w-3 h-3 inline ml-1" />
                       </th>
-                      <th className="p-4 font-bold">Meaning</th>
+                      <th className={`p-4 font-bold ${isBangla ? 'bengali-text' : ''}`}>{isBangla ? 'অর্থ' : 'Meaning'}</th>
                     </>
                   )}
 
                   {sectionId === 'shobdjor' && (
                     <>
-                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold" onClick={() => handleSortToggle('word')}>
-                        Word <ArrowUpDown className="w-3 h-3 inline ml-1" />
+                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold bengali-text" onClick={() => handleSortToggle('word')}>
+                        শব্দ <ArrowUpDown className="w-3 h-3 inline ml-1" />
                       </th>
-                      <th className="p-4 font-bold">Paired Word</th>
+                      <th className="p-4 font-bold bengali-text">অর্থ</th>
                     </>
                   )}
 
                   {sectionId === 'probad-probochon' && (
                     <>
-                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold" onClick={() => handleSortToggle('proverb')}>
-                        Proverb <ArrowUpDown className="w-3 h-3 inline ml-1" />
+                      <th className="p-4 cursor-pointer hover:text-text-primary font-bold bengali-text" onClick={() => handleSortToggle('proverb')}>
+                        প্রবাদ-প্রবচন <ArrowUpDown className="w-3 h-3 inline ml-1" />
                       </th>
-                      <th className="p-4 font-bold">Meaning</th>
+                      <th className="p-4 font-bold bengali-text">অর্থ</th>
                     </>
                   )}
 
-                  <th className="p-4 w-28 text-center">Actions</th>
+                  <th className={`p-4 w-28 text-center ${isBangla ? 'bengali-text' : ''}`}>{isBangla ? 'অ্যাকশন' : 'Actions'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
@@ -930,8 +947,10 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center z-[60] p-3 sm:p-4 pt-4 sm:pt-10 overflow-y-auto">
           <div className="bg-white rounded-3xl w-full max-w-lg p-4 sm:p-6 shadow-2xl border border-slate-100 max-h-[90dvh] overflow-y-auto animate-fade-up">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <h3 className="text-base font-bold text-text-primary">
-                {editingId ? 'Edit Entry' : 'Add New Entry'}
+              <h3 className={`text-base font-bold text-text-primary ${isBangla ? 'bengali-text' : ''}`}>
+                {isBangla
+                  ? (editingId ? 'তথ্য সম্পাদনা করুন' : 'নতুন তথ্য যোগ করুন')
+                  : (editingId ? 'Edit Entry' : 'Add New Entry')}
               </h3>
               <button
                 type="button"
@@ -1084,44 +1103,50 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {isWordStyleSection && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Word*</label>
+                    <label className={`block font-bold text-text-secondary mb-1.5 ${isBangla ? 'bengali-text' : 'uppercase'}`}>
+                      {isBangla ? 'শব্দ*' : 'Word*'}
+                    </label>
                     <input
                       type="text"
                       required
                       value={formData.word || ''}
                       onChange={(e) => handleFormChange('word', e.target.value)}
-                      placeholder="e.g. Ephemeral"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder={isBangla ? 'যেমন: অনিল' : 'e.g. Ephemeral'}
+                      className={`w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary ${isBangla ? 'bengali-text' : ''}`}
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Bengali Meaning*</label>
+                    <label className={`block font-bold text-text-secondary mb-1.5 ${isBangla ? 'bengali-text' : 'uppercase'}`}>
+                      {isBangla ? 'অর্থ*' : 'Bengali Meaning*'}
+                    </label>
                     <input
                       type="text"
                       required
                       value={formData.bangla_meaning || ''}
                       onChange={(e) => handleFormChange('bangla_meaning', e.target.value)}
-                      placeholder="e.g. Ephemeral / Transient"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder={isBangla ? 'যেমন: বাতাস / বায়ু' : 'e.g. Ephemeral / Transient'}
+                      className={`w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary ${isBangla ? 'bengali-text' : ''}`}
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="block font-bold text-text-secondary uppercase">Synonyms</label>
+                    <label className={`block font-bold text-text-secondary ${isBangla ? 'bengali-text' : 'uppercase'}`}>
+                      {isBangla ? 'সমার্থক শব্দ' : 'Synonyms'}
+                    </label>
                     {synonymInputs.map((syn, index) => (
                       <div key={index} className="flex items-center gap-2">
                         <input
                           type="text"
                           value={syn}
                           onChange={(e) => handleSynonymChange(index, e.target.value)}
-                          placeholder={`Synonym #${index + 1}`}
-                          className="flex-1 bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                          placeholder={isBangla ? `সমার্থক শব্দ #${index + 1}` : `Synonym #${index + 1}`}
+                          className={`flex-1 bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary ${isBangla ? 'bengali-text' : ''}`}
                         />
                         {synonymInputs.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeSynonymField(index)}
                             className="text-rose-500 hover:text-rose-700 transition-colors shrink-0"
-                            title="Remove synonym field"
+                            title={isBangla ? 'ঘরটি সরান' : 'Remove synonym field'}
                           >
                             <MinusCircle className="w-5 h-5" />
                           </button>
@@ -1131,29 +1156,31 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                     <button
                       type="button"
                       onClick={addSynonymField}
-                      className="text-primary font-bold hover:text-primary-light flex items-center gap-1.5 pt-1 transition-colors"
+                      className={`text-primary font-bold hover:text-primary-light flex items-center gap-1.5 pt-1 transition-colors ${isBangla ? 'bengali-text' : ''}`}
                     >
                       <PlusCircle className="w-4 h-4" />
-                      <span>[+] Add More Synonyms</span>
+                      <span>{isBangla ? '[+] আরও সমার্থক শব্দ যোগ করুন' : '[+] Add More Synonyms'}</span>
                     </button>
                   </div>
                   <div className="space-y-2">
-                    <label className="block font-bold text-text-secondary uppercase">Antonyms</label>
+                    <label className={`block font-bold text-text-secondary ${isBangla ? 'bengali-text' : 'uppercase'}`}>
+                      {isBangla ? 'বিপরীত শব্দ' : 'Antonyms'}
+                    </label>
                     {antonymInputs.map((ant, index) => (
                       <div key={index} className="flex items-center gap-2">
                         <input
                           type="text"
                           value={ant}
                           onChange={(e) => handleAntonymChange(index, e.target.value)}
-                          placeholder={`Antonym #${index + 1}`}
-                          className="flex-1 bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                          placeholder={isBangla ? `বিপরীত শব্দ #${index + 1}` : `Antonym #${index + 1}`}
+                          className={`flex-1 bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary ${isBangla ? 'bengali-text' : ''}`}
                         />
                         {antonymInputs.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeAntonymField(index)}
                             className="text-rose-500 hover:text-rose-700 transition-colors shrink-0"
-                            title="Remove antonym field"
+                            title={isBangla ? 'ঘরটি সরান' : 'Remove antonym field'}
                           >
                             <MinusCircle className="w-5 h-5" />
                           </button>
@@ -1163,28 +1190,32 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                     <button
                       type="button"
                       onClick={addAntonymField}
-                      className="text-primary font-bold hover:text-primary-light flex items-center gap-1.5 pt-1 transition-colors"
+                      className={`text-primary font-bold hover:text-primary-light flex items-center gap-1.5 pt-1 transition-colors ${isBangla ? 'bengali-text' : ''}`}
                     >
                       <PlusCircle className="w-4 h-4" />
-                      <span>[+] Add More Antonyms</span>
+                      <span>{isBangla ? '[+] আরও বিপরীত শব্দ যোগ করুন' : '[+] Add More Antonyms'}</span>
                     </button>
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">English Definition</label>
+                    <label className={`block font-bold text-text-secondary mb-1.5 ${isBangla ? 'bengali-text' : 'uppercase'}`}>
+                      {isBangla ? 'বিস্তারিত সংজ্ঞা' : 'English Definition'}
+                    </label>
                     <textarea
                       value={formData.english_definition || ''}
                       onChange={(e) => handleFormChange('english_definition', e.target.value)}
-                      placeholder="Enter dictionary definition..."
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary"
+                      placeholder={isBangla ? 'শব্দের বিস্তারিত ব্যাখ্যা লিখুন...' : 'Enter dictionary definition...'}
+                      className={`w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary ${isBangla ? 'bengali-text' : ''}`}
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Example Sentence</label>
+                    <label className={`block font-bold text-text-secondary mb-1.5 ${isBangla ? 'bengali-text' : 'uppercase'}`}>
+                      {isBangla ? 'উদাহরণ বাক্য' : 'Example Sentence'}
+                    </label>
                     <textarea
                       value={formData.example_sentence || ''}
                       onChange={(e) => handleFormChange('example_sentence', e.target.value)}
-                      placeholder="Insert usage example..."
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary"
+                      placeholder={isBangla ? 'একটি উদাহরণ বাক্য লিখুন...' : 'Insert usage example...'}
+                      className={`w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary ${isBangla ? 'bengali-text' : ''}`}
                     />
                   </div>
                 </>
@@ -1339,24 +1370,24 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {sectionId === 'bakko-sankochan' && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Clause*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">বাক্যাংশ*</label>
                     <textarea
                       required
                       value={formData.clause || ''}
                       onChange={(e) => handleFormChange('clause', e.target.value)}
-                      placeholder="e.g. One who speaks the truth"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary"
+                      placeholder="যেমন: যিনি সত্য কথা বলেন"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary bengali-text"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Word*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">এক কথায় প্রকাশ*</label>
                     <input
                       type="text"
                       required
                       value={formData.word || ''}
                       onChange={(e) => handleFormChange('word', e.target.value)}
-                      placeholder="e.g. Satyabadi"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder="যেমন: সত্যবাদী"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary bengali-text"
                     />
                   </div>
                 </>
@@ -1365,24 +1396,24 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {sectionId === 'bagdhara' && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Idiom*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">বাগধারা*</label>
                     <input
                       type="text"
                       required
                       value={formData.phrase || ''}
                       onChange={(e) => handleFormChange('phrase', e.target.value)}
-                      placeholder="e.g. Akash Kusum"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder="যেমন: আকাশ কুসুম"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary bengali-text"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Meaning*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">অর্থ*</label>
                     <textarea
                       required
                       value={formData.meaning || ''}
                       onChange={(e) => handleFormChange('meaning', e.target.value)}
-                      placeholder="e.g. Impossible daydream / fantasy"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary"
+                      placeholder="যেমন: অসম্ভব কল্পনা"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary bengali-text"
                     />
                   </div>
                 </>
@@ -1391,18 +1422,18 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {sectionId === 'samartha-shabd' && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Root Word*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">মূল শব্দ*</label>
                     <input
                       type="text"
                       required
                       value={formData.root_word || ''}
                       onChange={(e) => handleFormChange('root_word', e.target.value)}
-                      placeholder="e.g. Jol (Water)"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder="যেমন: জল"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary bengali-text"
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="block font-bold text-text-secondary mb-1 uppercase">Synonyms*</label>
+                    <label className="block font-bold text-text-secondary mb-1 bengali-text">সমার্থক শব্দ*</label>
                     {synonymInputs.map((syn, index) => (
                       <div key={index} className="flex items-center gap-2">
                         <input
@@ -1410,15 +1441,15 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                           required
                           value={syn}
                           onChange={(e) => handleSynonymChange(index, e.target.value)}
-                          placeholder={`Synonym #${index + 1}`}
-                          className="flex-1 bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                          placeholder={`সমার্থক শব্দ #${index + 1}`}
+                          className="flex-1 bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary bengali-text"
                         />
                         {synonymInputs.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeSynonymField(index)}
                             className="text-rose-500 hover:text-rose-700 transition-colors shrink-0"
-                            title="Remove synonym field"
+                            title="ঘরটি সরান"
                           >
                             <MinusCircle className="w-5 h-5" />
                           </button>
@@ -1428,10 +1459,10 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                     <button
                       type="button"
                       onClick={addSynonymField}
-                      className="text-primary font-bold hover:text-primary-light flex items-center gap-1.5 pt-1.5 transition-colors"
+                      className="text-primary font-bold hover:text-primary-light flex items-center gap-1.5 pt-1.5 transition-colors bengali-text"
                     >
                       <PlusCircle className="w-4 h-4" />
-                      <span>[+] Add More Synonyms</span>
+                      <span>[+] আরও সমার্থক শব্দ যোগ করুন</span>
                     </button>
                   </div>
                 </>
@@ -1440,25 +1471,25 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {sectionId === 'biporit-shabd' && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Root Word*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">মূল শব্দ*</label>
                     <input
                       type="text"
                       required
                       value={formData.root_word || ''}
                       onChange={(e) => handleFormChange('root_word', e.target.value)}
-                      placeholder="e.g. Srishti (Creation)"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder="যেমন: সৃষ্টি"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary bengali-text"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Antonym*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">বিপরীত শব্দ*</label>
                     <input
                       type="text"
                       required
                       value={formData.antonym || ''}
                       onChange={(e) => handleFormChange('antonym', e.target.value)}
-                      placeholder="e.g. Dhongsho (Destruction)"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder="যেমন: ধ্বংস"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary bengali-text"
                     />
                   </div>
                 </>
@@ -1467,24 +1498,24 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {sectionId === 'poribhasha' && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">English Term*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">ইংরেজি শব্দ*</label>
                     <input
                       type="text"
                       required
                       value={formData.term || ''}
                       onChange={(e) => handleFormChange('term', e.target.value)}
-                      placeholder="e.g. File"
+                      placeholder="যেমন: File"
                       className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Meaning*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">বাংলা পরিভাষা*</label>
                     <textarea
                       required
                       value={formData.meaning || ''}
                       onChange={(e) => handleFormChange('meaning', e.target.value)}
-                      placeholder="e.g. Document / Official File"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary"
+                      placeholder="যেমন: নথি"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary bengali-text"
                     />
                   </div>
                 </>
@@ -1493,24 +1524,28 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {isPairStyleSection && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Word*</label>
+                    <label className={`block font-bold text-text-secondary mb-1.5 ${isBangla ? 'bengali-text' : 'uppercase'}`}>
+                      {isBangla ? 'শব্দ*' : 'Word*'}
+                    </label>
                     <input
                       type="text"
                       required
                       value={formData.word || ''}
                       onChange={(e) => handleFormChange('word', e.target.value)}
-                      placeholder="e.g. Onil"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder={isBangla ? 'যেমন: অনিল' : 'e.g. Ephemeral'}
+                      className={`w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary ${isBangla ? 'bengali-text' : ''}`}
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Meaning*</label>
+                    <label className={`block font-bold text-text-secondary mb-1.5 ${isBangla ? 'bengali-text' : 'uppercase'}`}>
+                      {isBangla ? 'অর্থ*' : 'Meaning*'}
+                    </label>
                     <textarea
                       required
                       value={formData.meaning || ''}
                       onChange={(e) => handleFormChange('meaning', e.target.value)}
-                      placeholder="e.g. Wind / Air"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary"
+                      placeholder={isBangla ? 'যেমন: বাতাস / বায়ু' : 'e.g. Short-lived / Transient'}
+                      className={`w-full bg-slate-50 border border-border px-3 py-2 rounded-xl h-16 outline-none focus:border-primary ${isBangla ? 'bengali-text' : ''}`}
                     />
                   </div>
                 </>
@@ -1519,25 +1554,25 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {sectionId === 'shobdjor' && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Word*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">শব্দ*</label>
                     <input
                       type="text"
                       required
                       value={formData.word || ''}
                       onChange={(e) => handleFormChange('word', e.target.value)}
-                      placeholder="e.g. Ongsho (Share/Part)"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder="যেমন: অংশ / অংস"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary bengali-text"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Paired Word*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">অর্থ*</label>
                     <input
                       type="text"
                       required
                       value={formData.paired_word || ''}
                       onChange={(e) => handleFormChange('paired_word', e.target.value)}
-                      placeholder="e.g. Ongsho (Shoulder)"
-                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary"
+                      placeholder="যেমন: ভাগ / কাঁধ"
+                      className="w-full bg-slate-50 border border-border px-3 py-2 rounded-xl outline-none focus:border-primary bengali-text"
                     />
                   </div>
                 </>
@@ -1546,7 +1581,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               {sectionId === 'probad-probochon' && (
                 <>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Proverb (প্রবাদ-প্রবচন)*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">প্রবাদ-প্রবচন*</label>
                     <input
                       type="text"
                       required
@@ -1557,7 +1592,7 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-text-secondary mb-1.5 uppercase">Meaning (অর্থ)*</label>
+                    <label className="block font-bold text-text-secondary mb-1.5 bengali-text">অর্থ*</label>
                     <textarea
                       required
                       value={formData.meaning || ''}
@@ -1572,16 +1607,18 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
               <div className="flex items-center gap-3 pt-3">
                 <button
                   type="submit"
-                  className="btn-pill bg-primary hover:bg-primary-light text-white flex-1 py-3 font-bold text-xs"
+                  className={`btn-pill bg-primary hover:bg-primary-light text-white flex-1 py-3 font-bold text-xs ${isBangla ? 'bengali-text' : ''}`}
                 >
-                  {editingId ? 'Update Entry' : 'Save Entry'}
+                  {isBangla
+                    ? (editingId ? 'আপডেট করুন' : 'সংরক্ষণ করুন')
+                    : (editingId ? 'Update Entry' : 'Save Entry')}
                 </button>
                 <button
                   type="button"
                   onClick={closeModal}
-                  className="btn-pill border border-slate-200 hover:bg-slate-50 text-slate-500 px-6 py-3 font-semibold text-xs"
+                  className={`btn-pill border border-slate-200 hover:bg-slate-50 text-slate-500 px-6 py-3 font-semibold text-xs ${isBangla ? 'bengali-text' : ''}`}
                 >
-                  Cancel
+                  {isBangla ? 'বাতিল' : 'Cancel'}
                 </button>
               </div>
             </form>
@@ -1617,6 +1654,14 @@ export default function VocabularySection({ sectionId, onBack, showToast }: Voca
           </div>
         </div>
       )}
+
+      <ManageVocabTopicModal
+        isOpen={showRenameModal}
+        editingTopic={showRenameModal ? { id: sectionId, label: meta.title, isBangla } : null}
+        onClose={() => setShowRenameModal(false)}
+        onUpdated={(updated) => setTopicMeta(updated)}
+        showToast={showToast}
+      />
     </>
   );
 }

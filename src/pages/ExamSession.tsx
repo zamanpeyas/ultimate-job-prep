@@ -412,8 +412,8 @@ export default function ExamSession({
 
   const getVocabTopicLabel = (sectionId: string) => {
     if (sectionId === 'mistake-bank') return 'Mistake Bank';
-    const customMatch = vocabTopics.find(t => t.id === sectionId);
-    if (customMatch?.isCustom) return customMatch.label;
+    const matchedTopic = vocabTopics.find(t => t.id === sectionId);
+    if (matchedTopic?.label) return matchedTopic.label;
     const labelMap: Record<string, string> = {
       'mistake-bank': 'Mistake Bank',
       'root-words': 'Root Words',

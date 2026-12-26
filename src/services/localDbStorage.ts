@@ -104,6 +104,10 @@ class LocalDbService {
       parsed.hidden_vocab_topics = [];
       modified = true;
     }
+    if (!parsed.vocab_topic_overrides || typeof parsed.vocab_topic_overrides !== 'object' || Array.isArray(parsed.vocab_topic_overrides)) {
+      parsed.vocab_topic_overrides = {};
+      modified = true;
+    }
 
     if (!Array.isArray(parsed.exam_history)) {
       parsed.exam_history = [];
@@ -232,13 +236,22 @@ class LocalDbService {
 
   private getActiveTopics(db: DatabaseSchema): VocabTopicMeta[] {
     const hiddenSet = new Set(db.hidden_vocab_topics || []);
-    const builtIns = BUILTIN_VOCAB_TOPICS.filter(t => !hiddenSet.has(t.id));
+    const overrides = db.vocab_topic_overrides && typeof db.vocab_topic_overrides === 'object'
+      ? db.vocab_topic_overrides
+      : {};
+    const builtIns = BUILTIN_VOCAB_TOPICS
+      .filter(t => !hiddenSet.has(t.id))
+      .map(t => ({
+        ...t,
+        label: (overrides[t.id] && String(overrides[t.id]).trim()) ? String(overrides[t.id]).trim() : t.label
+      }));
     const customs = (db.custom_vocab_topics || []).map(t => ({
       ...t,
       isCustom: true,
       table: t.table || `custom_${t.id}`
     }));
-    return [...builtIns, ...customs];
+    const all = [...builtIns, ...customs];
+    return [...all.filter(t => !t.isBangla), ...all.filter(t => t.isBangla)];
   }
 
   private findCustomTopic(db: DatabaseSchema, id: string): VocabTopicMeta | undefined {
@@ -374,6 +387,54 @@ class LocalDbService {
       await this.persistDb(db, true);
       this.emitTopicsUpdated();
       return clone(newTopic);
+    });
+  }
+
+  async renameVocabTopic(topicId: string, newLabel: string): Promise<VocabTopicMeta> {
+    return this.runExclusive(async () => {
+      const trimmed = String(newLabel || '').trim();
+      if (!trimmed) {
+        throw new Error('Topic name is required.');
+      }
+
+      const db = await this.getDb();
+      const activeTopics = this.getActiveTopics(db);
+      const current = activeTopics.find(t => t.id === topicId);
+      if (!current) {
+        throw new Error('Topic not found.');
+      }
+
+      const duplicate = activeTopics.find(
+        t => t.id !== topicId && t.isBangla === current.isBangla && t.label.trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      if (duplicate) {
+        throw new Error('A topic with this name already exists in this category.');
+      }
+
+      const builtIn = BUILTIN_VOCAB_TOPICS.find(t => t.id === topicId);
+      let updated: VocabTopicMeta;
+      if (builtIn) {
+        if (!db.vocab_topic_overrides || typeof db.vocab_topic_overrides !== 'object' || Array.isArray(db.vocab_topic_overrides)) {
+          db.vocab_topic_overrides = {};
+        }
+        if (trimmed === builtIn.label) {
+          delete db.vocab_topic_overrides[topicId];
+        } else {
+          db.vocab_topic_overrides[topicId] = trimmed;
+        }
+        updated = { ...builtIn, label: trimmed };
+      } else {
+        const customTopic = (db.custom_vocab_topics || []).find(t => t.id === topicId);
+        if (!customTopic) {
+          throw new Error('Topic not found.');
+        }
+        customTopic.label = trimmed;
+        updated = { ...customTopic, isCustom: true, table: customTopic.table || `custom_${customTopic.id}` };
+      }
+
+      await this.persistDb(db, true);
+      this.emitTopicsUpdated();
+      return clone(updated);
     });
   }
 
@@ -571,9 +632,7 @@ class LocalDbService {
 
       result.push({
         section: topic.id,
-        displayName: topic.isCustom
-          ? topic.label
-          : topic.id.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+        displayName: topic.label,
         table: topic.table || `custom_${topic.id}`,
         count,
         lastUpdated,
@@ -602,9 +661,7 @@ class LocalDbService {
           id: item.id,
           table: dbTable,
           section: topic.id,
-          displayName: topic.isCustom
-            ? topic.label
-            : topic.id.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+          displayName: topic.label,
           label: item.word || item.phrase || item.proverb || item.substitution || item.singular || item.clause || item.term || item.root_word || '',
           meaning:
             item.bangla_meaning ||
@@ -800,7 +857,7 @@ class LocalDbService {
               correctAnswer = entry.meaning;
               break;
             case 'shobdjor':
-              questionText = `'${entry.word}' এর সঠিক প্রতিশব্দ কোনটি?`;
+              questionText = `'${entry.word}' এর সঠিক অর্থ কোনটি?`;
               correctAnswer = entry.paired_word;
               break;
             case 'probad_probochon':
@@ -1256,7 +1313,7 @@ class LocalDbService {
       performance[topic.id] = {
         correct: 0,
         total: 0,
-        displayName: topic.isCustom ? topic.label.toUpperCase() : topic.id.replace(/-/g, ' ').toUpperCase()
+        displayName: topic.label.toUpperCase()
       };
     }
 
@@ -2280,6 +2337,7 @@ class LocalDbService {
         custom_vocab_topics: clone(customTopics),
         custom_vocab_entries: clone(customEntries),
         hidden_vocab_topics: clone(db.hidden_vocab_topics || []),
+        vocab_topic_overrides: clone(db.vocab_topic_overrides || {}),
         exam_history: clone(db.exam_history || []),
         mistake_bank: clone(db.mistake_bank || []),
         study_progress: clone(db.study_progress || []),
@@ -2383,6 +2441,10 @@ class LocalDbService {
           db.hidden_vocab_topics = Array.isArray(incoming.hidden_vocab_topics)
             ? clone(incoming.hidden_vocab_topics)
             : [];
+          db.vocab_topic_overrides =
+            incoming.vocab_topic_overrides && typeof incoming.vocab_topic_overrides === 'object' && !Array.isArray(incoming.vocab_topic_overrides)
+              ? clone(incoming.vocab_topic_overrides)
+              : {};
           stats.custom_vocab_topics = db.custom_vocab_topics.length;
         } else {
           for (const table of ALL_VOCAB_TABLES) {
@@ -2567,6 +2629,16 @@ class LocalDbService {
           }
           if (Array.isArray(incoming.hidden_vocab_topics)) {
             db.hidden_vocab_topics = Array.from(new Set([...db.hidden_vocab_topics, ...incoming.hidden_vocab_topics]));
+          }
+          if (incoming.vocab_topic_overrides && typeof incoming.vocab_topic_overrides === 'object' && !Array.isArray(incoming.vocab_topic_overrides)) {
+            if (!db.vocab_topic_overrides || typeof db.vocab_topic_overrides !== 'object' || Array.isArray(db.vocab_topic_overrides)) {
+              db.vocab_topic_overrides = {};
+            }
+            for (const [k, v] of Object.entries(incoming.vocab_topic_overrides)) {
+              if (!db.vocab_topic_overrides[k] && typeof v === 'string' && v.trim()) {
+                db.vocab_topic_overrides[k] = v.trim();
+              }
+            }
           }
         }
 

@@ -62,6 +62,10 @@ export const api = {
     return localDbStorage.addCustomVocabTopic(payload);
   },
 
+  renameVocabTopic(topicId: string, label: string): Promise<VocabTopicMeta> {
+    return localDbStorage.renameVocabTopic(topicId, label);
+  },
+
   deleteVocabTopic(topicId: string): Promise<{ success: boolean; message: string }> {
     return localDbStorage.deleteVocabTopic(topicId);
   },

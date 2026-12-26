@@ -47,6 +47,7 @@ export interface DatabaseSchema {
   custom_vocab_topics: VocabTopicMeta[];
   custom_vocab_entries: Record<string, any[]>;
   hidden_vocab_topics: string[];
+  vocab_topic_overrides?: Record<string, string>;
   exam_history: ExamHistory[];
   mistake_bank: MistakeBankEntry[];
   study_progress: SubjectProgress[];
@@ -1039,6 +1040,7 @@ export function createSeedDatabase(): DatabaseSchema {
     custom_vocab_topics: [],
     custom_vocab_entries: {},
     hidden_vocab_topics: [],
+    vocab_topic_overrides: {},
     exam_history: [],
     mistake_bank: [],
     study_progress: JSON.parse(JSON.stringify(DEFAULT_STUDY_PROGRESS)),
@@ -1082,6 +1084,7 @@ export function createEmptyDatabase(): DatabaseSchema {
     custom_vocab_topics: [],
     custom_vocab_entries: {},
     hidden_vocab_topics: [],
+    vocab_topic_overrides: {},
     exam_history: [],
     mistake_bank: [],
     study_progress: createEmptyStudyProgress(),

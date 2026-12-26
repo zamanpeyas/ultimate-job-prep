@@ -348,7 +348,7 @@ export default function FlashcardSession({ onBack, showToast }: FlashcardSession
               front = item.word;
               backHtml = (
                 <div className="space-y-2 text-center py-4">
-                  <span className="text-xs text-text-secondary uppercase tracking-wider block mb-2">Paired Word</span>
+                  <span className="text-xs text-text-secondary uppercase tracking-wider block mb-2 bengali-text">অর্থ (Meaning)</span>
                   <p className="text-2xl font-bold text-primary bengali-text">{item.paired_word}</p>
                 </div>
               );

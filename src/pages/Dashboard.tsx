@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   GraduationCap,
   Download,
+  Edit2,
   Trash2,
   CheckSquare,
   ChevronRight,
@@ -84,6 +85,7 @@ export default function Dashboard({
   const [vocabFilter, setVocabFilter] = useState<'all' | 'english' | 'bangla'>('all');
   const [vocabSearch, setVocabSearch] = useState('');
   const [showAddTopicModal, setShowAddTopicModal] = useState(false);
+  const [editingTopic, setEditingTopic] = useState<{ id: string; label: string; isBangla: boolean } | null>(null);
 
   const [backupStatus, setBackupStatus] = useState<BackupReminderStatus>(() => backupTracker.getStatus());
   const [exportingBackup, setExportingBackup] = useState(false);
@@ -253,7 +255,7 @@ export default function Dashboard({
       : 0;
 
   const filteredSections = useMemo(() => {
-    return sections.filter((sec) => {
+    const matched = sections.filter((sec) => {
       if (vocabFilter === 'english' && sec.isBangla) return false;
       if (vocabFilter === 'bangla' && !sec.isBangla) return false;
       if (vocabSearch.trim()) {
@@ -267,6 +269,7 @@ export default function Dashboard({
       }
       return true;
     });
+    return [...matched.filter((s) => !s.isBangla), ...matched.filter((s) => s.isBangla)];
   }, [sections, vocabFilter, vocabSearch]);
 
   const englishSectionCount = useMemo(
@@ -387,9 +390,7 @@ export default function Dashboard({
           {filteredSections.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
               {filteredSections.map((sec) => {
-                const title = sec.isBangla
-                  ? BANGLA_LABELS[sec.section] || sec.displayName
-                  : sec.displayName;
+                const title = sec.displayName || (sec.isBangla ? BANGLA_LABELS[sec.section] || sec.section : sec.section);
                 return (
                   <button
                     key={sec.section}
@@ -781,25 +782,36 @@ export default function Dashboard({
         {filteredSections.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
             {filteredSections.map((sec) => {
-              const title = sec.isBangla
-                ? BANGLA_LABELS[sec.section] || sec.displayName
-                : sec.displayName;
+              const title = sec.displayName || (sec.isBangla ? BANGLA_LABELS[sec.section] || sec.section : sec.section);
               return (
                 <div
                   key={sec.section}
                   onClick={() => onNavigate(`section-${sec.section}`)}
                   className="card-levitate bg-[#F7F9F4] dark:bg-[#192721] hover:bg-white dark:hover:bg-[#1E2E27] border border-border hover:border-primary/45 p-2.5 rounded-xl shadow-2xs cursor-pointer select-none flex flex-col justify-between relative group transition-colors"
                 >
-                  <button
-                    onClick={(e) => handleDeleteTopic(e, sec.isBangla, sec.section, title, sec.count)}
-                    className="absolute top-1.5 right-1.5 p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 z-10 cursor-pointer"
-                    title={`Delete topic ${title}`}
-                    aria-label={`Delete topic ${title}`}
-                  >
-                    <Trash2 className="w-2.5 h-2.5" />
-                  </button>
+                  <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 z-10 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingTopic({ id: sec.section, label: title, isBangla: sec.isBangla });
+                      }}
+                      className="p-1 rounded-md text-slate-400 hover:text-primary hover:bg-primary/10 transition-all cursor-pointer"
+                      title={sec.isBangla ? `নাম পরিবর্তন করুন: ${title}` : `Rename topic ${title}`}
+                      aria-label={sec.isBangla ? `নাম পরিবর্তন করুন: ${title}` : `Rename topic ${title}`}
+                    >
+                      <Edit2 className="w-2.5 h-2.5" />
+                    </button>
+                    <button
+                      onClick={(e) => handleDeleteTopic(e, sec.isBangla, sec.section, title, sec.count)}
+                      className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all cursor-pointer"
+                      title={`Delete topic ${title}`}
+                      aria-label={`Delete topic ${title}`}
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
 
-                  <div className="pr-5">
+                  <div className="pr-11">
                     <span
                       className={`text-[9px] font-bold uppercase tracking-wider block leading-none ${
                         sec.isBangla
@@ -844,10 +856,15 @@ export default function Dashboard({
       </section>
 
       <ManageVocabTopicModal
-        isOpen={showAddTopicModal}
+        isOpen={showAddTopicModal || Boolean(editingTopic)}
         initialIsBangla={vocabFilter === 'bangla'}
-        onClose={() => setShowAddTopicModal(false)}
+        editingTopic={editingTopic}
+        onClose={() => {
+          setShowAddTopicModal(false);
+          setEditingTopic(null);
+        }}
         onCreated={() => fetchDashboardData()}
+        onUpdated={() => fetchDashboardData()}
         showToast={showToast || (() => {})}
       />
     </div>
